@@ -154,4 +154,27 @@ async function mergePR(conn, number) {
 
 const usable = conn => conn && conn.token && !conn.disconnected;
 
-module.exports = { CLIENT_ID, load, usable, connectToken, startDevice, finishDevice, logout, setRepo, list, readFile, proposeChange, mergePR };
+const repoSummary = r => ({
+  name: r.full_name,
+  private: Boolean(r.private),
+  description: r.description || "",
+  url: r.html_url,
+  branch: r.default_branch,
+  pushedAt: r.pushed_at,
+  stars: r.stargazers_count || 0,
+});
+
+async function myRepos(conn) {
+  const rows = await gh(conn.token, "/user/repos?per_page=50&sort=pushed&affiliation=owner,collaborator,organization_member");
+  return rows.map(repoSummary);
+}
+
+async function publicOrgRepos(org) {
+  const r = await fetch(`https://api.github.com/orgs/${encodeURIComponent(org)}/repos?per_page=50&sort=pushed&type=public`, {
+    headers: { accept: "application/vnd.github+json", "user-agent": "tgram-bot" },
+  });
+  if (!r.ok) throw new Error(`GitHub ${r.status}`);
+  return (await r.json()).map(repoSummary);
+}
+
+module.exports = { CLIENT_ID, load, usable, connectToken, startDevice, finishDevice, logout, setRepo, list, readFile, proposeChange, mergePR, myRepos, publicOrgRepos };

@@ -95,6 +95,16 @@
     .chip-row { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
     .chip { background: #0b111e; border: 1px solid var(--border); color: var(--muted); border-radius: 999px; padding: 0.3rem 0.7rem; font-family: monospace; font-size: 0.78rem; cursor: pointer; }
     .chip[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); }
+    .set-group { margin: 0.9rem 0 0.4rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .set-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0; border-bottom: 1px solid var(--border); }
+    .set-row .chip { flex-shrink: 0; cursor: default; color: var(--text); }
+    .set-val { flex: 1; min-width: 0; font-family: monospace; font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; }
+    .set-val.shown { color: var(--text); }
+    .eye-btn { flex-shrink: 0; background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); padding: 0.25rem; cursor: pointer; display: flex; }
+    .eye-btn[aria-pressed="true"] { color: var(--primary); border-color: var(--primary); }
+    .eye-btn svg { width: 16px; height: 16px; }
+    .cap-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; }
+    .cap-list li { display: flex; justify-content: space-between; gap: 0.5rem; }
     .trade-actions { display: flex; gap: 0.5rem; }
     .trade-actions .btn { flex: 1; }
     .btn-buy { background: #15803d; } .btn-sell { background: #b91c1c; }
@@ -613,6 +623,36 @@
       <p class="muted">Die aktive Wallet-Sitzung lässt sich hier nicht einzeln trennen, nur über den globalen Logout.</p>
       <div class="token-balance"><span>Sprache:</span><span><button class="tab-btn" type="button" onclick="setLang('de')">DE</button> <button class="tab-btn" type="button" onclick="setLang('en')">EN</button></span></div>
     </div>
+    <div class="card">
+      <h3>Fähigkeiten dieses Profils</h3>
+      <p class="muted">Gleiche Befehle in Plattform und Bot. Minting bleibt dem Besitzer vorbehalten.</p>
+      <ul class="cap-list" id="settings-caps"><li class="muted">Öffne die Mini App in Telegram, um dein Profil zu laden.</li></ul>
+    </div>
+
+    <div class="card">
+      <h3>Einstellungen (nur ansehen)</h3>
+      <p class="muted">Öffentliche Kennungen per Auge einblenden. Geheime Schlüssel verlassen nie den Server, hier steht nur, ob sie gesetzt sind.</p>
+      <div id="settings-ids"></div>
+      <h4 class="set-group">Geheime Schlüssel (Status)</h4>
+      <div id="settings-secrets"></div>
+    </div>
+
+    <div class="card">
+      <h3>Mein GitHub</h3>
+      <div class="token-balance"><span>Verbunden:</span><span id="gh-login">–</span></div>
+      <div id="gh-device" class="addr hidden" role="status" aria-live="polite"></div>
+      <div class="chip-row">
+        <button class="chip" type="button" id="gh-connect" onclick="githubConnect()">Mit GitHub verbinden</button>
+        <button class="chip hidden" type="button" id="gh-finish" onclick="githubFinish()">Bestätigt, weiter</button>
+        <button class="chip hidden" type="button" id="gh-logout" onclick="githubLogout()">GitHub trennen</button>
+      </div>
+      <div class="chip-row" role="group" aria-label="Repo-Ansicht">
+        <button class="chip" type="button" data-gh-scope="local" aria-pressed="true" onclick="loadRepos('local')">Lokal (meine Repos)</button>
+        <button class="chip" type="button" data-gh-scope="global" aria-pressed="false" onclick="loadRepos('global')">Global (RFOF-NETWORK)</button>
+      </div>
+      <div class="list" id="gh-repos"><p class="muted">Repos erscheinen hier.</p></div>
+    </div>
+
     <button class="btn btn-danger" type="button" onclick="globalLogout()">Globaler Logout</button>
   </section>
 
@@ -799,6 +839,114 @@
         out.textContent = 'Gespeichert. Deine KI "' + ext.name + '" antwortet jetzt im Bot.';
       } catch (e) { out.textContent = e.message; }
     }
+    const SETTINGS_API = TGRAM_API.replace(/\/copilot$/, '/settings');
+    const EYE_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    const EYE_SHUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a10 10 0 0 0 4.4-1"/></svg>';
+    const settingsValues = new Map();
+    let settingsLoaded = false;
+
+    async function settingsCall(payload) {
+      const initData = window.Telegram?.WebApp?.initData || '';
+      if (!initData) throw new Error('Nur in Telegram verfügbar: öffne die Mini App über @toncoing_bot.');
+      const r = await fetch(SETTINGS_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData, ...payload }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error === 'github_client_id_missing' ? 'GitHub-Login ist noch nicht eingerichtet (gültige Client-ID fehlt).' : 'Fehler: ' + (d.error || r.status));
+      return d;
+    }
+
+    const dots = v => '•'.repeat(Math.min(Math.max(String(v).length, 8), 24));
+    function settingRow(item, i) {
+      const chip = `<span class="chip">${esc(item.name)}</span>`;
+      if (item.status !== 'set') {
+        const note = item.status === 'masked_placeholder' ? 'nur Platzhalter (*****), echten Wert eintragen' : 'nicht gesetzt';
+        return `<div class="set-row">${chip}<span class="set-val">${note}</span></div>`;
+      }
+      const id = 'sv-' + i;
+      settingsValues.set(id, item.value);
+      return `<div class="set-row">${chip}<span class="set-val" id="${id}">${dots(item.value)}</span>` +
+        `<button class="eye-btn" type="button" aria-pressed="false" aria-controls="${id}" aria-label="${esc(item.name)} anzeigen" data-eye="${id}">${EYE_OPEN}</button></div>`;
+    }
+    function toggleSetting(btn) {
+      const el = document.getElementById(btn.dataset.eye);
+      const value = settingsValues.get(btn.dataset.eye);
+      const show = btn.getAttribute('aria-pressed') !== 'true';
+      el.textContent = show ? value : dots(value);
+      el.classList.toggle('shown', show);
+      btn.setAttribute('aria-pressed', String(show));
+      btn.innerHTML = show ? EYE_SHUT : EYE_OPEN;
+    }
+
+    function renderGithub(g) {
+      document.getElementById('gh-login').textContent = g.connected ? '@' + g.login + (g.repo ? ' · ' + g.repo : '') : 'nein';
+      document.getElementById('gh-connect').classList.toggle('hidden', g.connected);
+      document.getElementById('gh-logout').classList.toggle('hidden', !g.connected);
+      if (g.connected) { document.getElementById('gh-finish').classList.add('hidden'); document.getElementById('gh-device').classList.add('hidden'); }
+    }
+
+    async function loadSettings(force) {
+      if (settingsLoaded && !force) return;
+      const caps = document.getElementById('settings-caps');
+      if (!window.Telegram?.WebApp?.initData) return;
+      try {
+        const d = await settingsCall({ action: 'overview' });
+        settingsLoaded = true;
+        caps.innerHTML = d.capabilities.map(c => `<li><span>${esc(c.label)}</span><span class="${c.enabled ? 'ok' : 'muted'}">${c.enabled ? 'aktiv' : 'nur Besitzer'}</span></li>`).join('');
+        settingsValues.clear();
+        let i = 0;
+        document.getElementById('settings-ids').innerHTML = d.identifiers.map(g =>
+          `<h4 class="set-group">${esc(g.group)}</h4>` + g.items.map(it => settingRow(it, i++)).join('')
+        ).join('') || '<p class="muted">Keine Kennungen hinterlegt.</p>';
+        document.getElementById('settings-secrets').innerHTML = d.secrets.map(s =>
+          `<div class="set-row"><span class="chip">${esc(s.name)}</span><span class="set-val">${s.set ? '•••••••• (gesetzt, gesperrt)' : 'nicht gesetzt'}</span></div>`
+        ).join('');
+        renderGithub(d.github);
+        loadRepos(d.github.connected ? 'local' : 'global');
+        if (!d.github.connected && d.github.deviceLogin && !sessionStorage.getItem('tgram_gh_prompted')) {
+          sessionStorage.setItem('tgram_gh_prompted', '1');
+          githubConnect();
+        }
+      } catch (e) { caps.innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
+    }
+
+    async function githubConnect() {
+      const box = document.getElementById('gh-device');
+      box.classList.remove('hidden');
+      box.textContent = 'Starte GitHub-Login…';
+      try {
+        const d = await settingsCall({ action: 'github_connect' });
+        box.innerHTML = `Öffne <a href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.url)}</a> und gib den Code <strong>${esc(d.code)}</strong> ein. Danach auf „Bestätigt, weiter“ tippen.`;
+        document.getElementById('gh-finish').classList.remove('hidden');
+      } catch (e) { box.textContent = e.message; }
+    }
+    async function githubFinish() {
+      const box = document.getElementById('gh-device');
+      try {
+        const d = await settingsCall({ action: 'github_finish' });
+        box.textContent = d.ok ? 'Verbunden als @' + d.login : d.msg;
+        renderGithub(d.github);
+        if (d.ok) loadRepos('local');
+      } catch (e) { box.textContent = e.message; }
+    }
+    async function githubLogout() {
+      try { renderGithub((await settingsCall({ action: 'github_logout' })).github); loadRepos('global'); }
+      catch (e) { alert(e.message); }
+    }
+    async function loadRepos(scope) {
+      document.querySelectorAll('[data-gh-scope]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ghScope === scope)));
+      const box = document.getElementById('gh-repos');
+      box.innerHTML = '<p class="muted">Lade Repos…</p>';
+      try {
+        const d = await settingsCall({ action: 'github_repos', scope });
+        if (scope === 'local' && !d.connected) { box.innerHTML = '<p class="muted">Verbinde GitHub, um deine eigenen Repos zu sehen.</p>'; return; }
+        box.innerHTML = d.repos.map(r =>
+          `<a class="stat" style="display:block;text-decoration:none;margin-bottom:0.4rem" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">` +
+          `<strong style="color:var(--text)">${esc(r.name)}</strong> <span class="muted">${r.private ? 'privat' : 'öffentlich'} · ${esc(r.branch)}</span>` +
+          (r.description ? `<br><span class="muted">${esc(r.description)}</span>` : '') + '</a>'
+        ).join('') || '<p class="muted">Keine Repos gefunden.</p>';
+      } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+    }
+    document.addEventListener('click', e => { const b = e.target.closest('[data-eye]'); if (b) toggleSetting(b); });
+
     let txCache = [];
     let tradeFilter = 'ALL';
     let chartPair = 'TON';
@@ -839,6 +987,7 @@
       document.querySelectorAll('[data-nav]').forEach(b => { if (b.dataset.nav === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
       if ((name === 'staking' || name === 'mining' || name === 'stars') && userAddress) loadJettons();
       if (name === 'mining') loadFarms();
+      if (name === 'profil') loadSettings();
       if (name === 'verlauf' && userAddress) loadHistory().then(loadAccountAnalysis);
       if (name === 'dex') { loadPools(); updateDexFee(); loadChart(chartPair); paperCall({ action: 'list' }); if (userAddress && !txCache.length) loadHistory(); }
       if (name === 'tc') { initCopilot(); setTimeout(() => document.getElementById('chat-input').focus(), 50); }
