@@ -1,0 +1,5 @@
+/api/settings.js @RFOF-NETWORK
+/security/ @RFOF-NETWORK
+/scripts/settings-lock.js @RFOF-NETWORK
+/.github/workflows/settings-lock.yml @RFOF-NETWORK
+/.github/CODEOWNERS @RFOF-NETWORK

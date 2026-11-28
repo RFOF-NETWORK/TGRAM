@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "previous": null,
+  "seal": "dc663ce19660ce466d0d86f134a63ce8f55a4a0d32c4fefeb465f0bbd86d2e44",
+  "hashes": {
+    "api/settings.js": "7f030b67288b8a7e2e46c4a5c69269317e5730df9da6da203c1772501526ce68",
+    "app/index.html#settings-html": "e62cb47168de3852b3ab4182917637249460a011ceefdf2cb874adad29a2570e",
+    "app/index.html#settings-js": "084b1215f6f40512630d0e9310f71403aca05d3e2d3ea71a2e26c160a3b112f3"
+  }
+}

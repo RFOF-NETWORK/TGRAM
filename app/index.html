@@ -98,6 +98,10 @@
     .set-group { margin: 0.9rem 0 0.4rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
     .set-row { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0; border-bottom: 1px solid var(--border); }
     .set-row .chip { flex-shrink: 0; cursor: default; color: var(--text); }
+    .set-row button.chip { cursor: pointer; margin-left: auto; }
+    .set-row a.set-val { color: var(--text); overflow-wrap: anywhere; }
+    .link-form { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.6rem; }
+    .link-form select, .link-form input { flex: 1 1 10rem; min-width: 0; background: #0b111e; border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 0.5rem; font-size: 0.9rem; }
     .set-val { flex: 1; min-width: 0; font-family: monospace; font-size: 0.78rem; color: var(--muted); overflow-wrap: anywhere; }
     .set-val.shown { color: var(--text); }
     .eye-btn { flex-shrink: 0; background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); padding: 0.25rem; cursor: pointer; display: flex; }
@@ -623,6 +627,7 @@
       <p class="muted">Die aktive Wallet-Sitzung lässt sich hier nicht einzeln trennen, nur über den globalen Logout.</p>
       <div class="token-balance"><span>Sprache:</span><span><button class="tab-btn" type="button" onclick="setLang('de')">DE</button> <button class="tab-btn" type="button" onclick="setLang('en')">EN</button></span></div>
     </div>
+    <!-- SETTINGS-LOCK:HTML:BEGIN -->
     <div class="card">
       <h3>Fähigkeiten dieses Profils</h3>
       <p class="muted">Gleiche Befehle in Plattform und Bot. Minting bleibt dem Besitzer vorbehalten.</p>
@@ -651,6 +656,36 @@
         <button class="chip" type="button" data-gh-scope="global" aria-pressed="false" onclick="loadRepos('global')">Global (RFOF-NETWORK)</button>
       </div>
       <div class="list" id="gh-repos"><p class="muted">Repos erscheinen hier.</p></div>
+    </div>
+    <!-- SETTINGS-LOCK:HTML:END -->
+
+    <div class="card">
+      <h3>Verknüpfte Konten</h3>
+      <p class="muted">Verbinde deine Konten auf anderen Portalen. Ist dein Profil öffentlich, sehen andere Nutzer diese Links.</p>
+      <div class="token-balance"><span>Sichtbarkeit:</span><span id="link-visibility">–</span></div>
+      <div class="chip-row" role="group" aria-label="Profil-Sichtbarkeit">
+        <button class="chip" type="button" data-visibility="public" aria-pressed="false" onclick="setVisibility(true)">Öffentlich</button>
+        <button class="chip" type="button" data-visibility="private" aria-pressed="true" onclick="setVisibility(false)">Privat</button>
+      </div>
+      <div class="list" id="link-list"><p class="muted">Noch keine Konten verknüpft.</p></div>
+      <form id="link-form" class="link-form" onsubmit="addLink(event)">
+        <label class="sr-only" for="link-provider">Portal</label>
+        <select id="link-provider" required></select>
+        <label class="sr-only" for="link-url">Profil-Link (https://…)</label>
+        <input id="link-url" type="url" inputmode="url" placeholder="https://…" maxlength="200" required>
+        <button class="chip" type="submit">Konto verbinden</button>
+      </form>
+      <p class="muted" id="link-status" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="card">
+      <h3>Öffentliches Profil ansehen</h3>
+      <form class="link-form" onsubmit="viewPublicProfile(event)">
+        <label class="sr-only" for="pub-username">Telegram-Benutzername</label>
+        <input id="pub-username" type="text" placeholder="@benutzername" maxlength="33" required autocomplete="off">
+        <button class="chip" type="submit">Ansehen</button>
+      </form>
+      <div class="list" id="pub-profile" role="status" aria-live="polite"></div>
     </div>
 
     <button class="btn btn-danger" type="button" onclick="globalLogout()">Globaler Logout</button>
@@ -839,6 +874,7 @@
         out.textContent = 'Gespeichert. Deine KI "' + ext.name + '" antwortet jetzt im Bot.';
       } catch (e) { out.textContent = e.message; }
     }
+    // SETTINGS-LOCK:JS:BEGIN
     const SETTINGS_API = TGRAM_API.replace(/\/copilot$/, '/settings');
     const EYE_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
     const EYE_SHUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a10 10 0 0 0 4.4-1"/></svg>';
@@ -946,6 +982,77 @@
       } catch (e) { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
     }
     document.addEventListener('click', e => { const b = e.target.closest('[data-eye]'); if (b) toggleSetting(b); });
+    // SETTINGS-LOCK:JS:END
+
+    const PROFILE_API = TGRAM_API.replace(/\/copilot$/, '/profile');
+    let linksLoaded = false;
+
+    async function profileCall(payload) {
+      const initData = window.Telegram?.WebApp?.initData || '';
+      if (!initData) throw new Error('Nur in Telegram verfügbar: öffne die Mini App über @toncoing_bot.');
+      const r = await fetch(PROFILE_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData, ...payload }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(PROFILE_ERRORS[d.error] || 'Fehler: ' + (d.error || r.status));
+      return d;
+    }
+    const PROFILE_ERRORS = {
+      bad_url: 'Der Link muss mit https:// beginnen und zur Domain des Portals passen.',
+      bad_provider: 'Unbekanntes Portal.',
+      too_many_links: 'Maximal 12 verknüpfte Konten.',
+      not_found: 'Kein Nutzer mit diesem Namen gefunden.',
+      profile_private: 'Dieses Profil ist privat.',
+    };
+
+    function linkItems(links, removable) {
+      return links.map(l =>
+        `<div class="set-row"><span class="chip">${esc(l.label)}</span>` +
+        `<a class="set-val" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.url.replace(/^https:\/\//, ''))}</a>` +
+        (removable ? `<button class="chip" type="button" data-unlink="${esc(l.provider)}" aria-label="${esc(l.label)} trennen">Trennen</button>` : '') +
+        '</div>'
+      ).join('');
+    }
+    function renderLinks(d) {
+      document.getElementById('link-visibility').textContent = d.public ? 'öffentlich' : 'privat';
+      document.querySelectorAll('[data-visibility]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.visibility === 'public') === d.public)));
+      const select = document.getElementById('link-provider');
+      if (!select.options.length) select.innerHTML = d.providers.map(p => `<option value="${esc(p.id)}">${esc(p.label)}</option>`).join('');
+      document.getElementById('link-list').innerHTML = linkItems(d.links, true) || '<p class="muted">Noch keine Konten verknüpft.</p>';
+    }
+    async function loadLinks(force) {
+      if (linksLoaded && !force) return;
+      if (!window.Telegram?.WebApp?.initData) return;
+      try { renderLinks(await profileCall({ action: 'links' })); linksLoaded = true; }
+      catch (e) { document.getElementById('link-status').textContent = e.message; }
+    }
+    async function setVisibility(isPublic) {
+      try { renderLinks(await profileCall({ action: 'visibility', public: isPublic })); }
+      catch (e) { document.getElementById('link-status').textContent = e.message; }
+    }
+    async function addLink(e) {
+      e.preventDefault();
+      const status = document.getElementById('link-status');
+      status.textContent = 'Verbinde…';
+      try {
+        renderLinks(await profileCall({ action: 'link', provider: document.getElementById('link-provider').value, url: document.getElementById('link-url').value.trim() }));
+        document.getElementById('link-url').value = '';
+        status.textContent = 'Konto verbunden.';
+      } catch (err) { status.textContent = err.message; }
+    }
+    async function viewPublicProfile(e) {
+      e.preventDefault();
+      const box = document.getElementById('pub-profile');
+      box.innerHTML = '<p class="muted">Lade…</p>';
+      try {
+        const d = await profileCall({ action: 'public_profile', username: document.getElementById('pub-username').value.trim() });
+        box.innerHTML = `<p><strong>@${esc(d.username)}</strong></p>` + (linkItems(d.links, false) || '<p class="muted">Keine verknüpften Konten.</p>');
+      } catch (err) { box.innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
+    }
+    document.addEventListener('click', async e => {
+      const b = e.target.closest('[data-unlink]');
+      if (!b) return;
+      try { renderLinks(await profileCall({ action: 'unlink', provider: b.dataset.unlink })); }
+      catch (err) { document.getElementById('link-status').textContent = err.message; }
+    });
 
     let txCache = [];
     let tradeFilter = 'ALL';
@@ -987,7 +1094,7 @@
       document.querySelectorAll('[data-nav]').forEach(b => { if (b.dataset.nav === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
       if ((name === 'staking' || name === 'mining' || name === 'stars') && userAddress) loadJettons();
       if (name === 'mining') loadFarms();
-      if (name === 'profil') loadSettings();
+      if (name === 'profil') { loadSettings(); loadLinks(); }
       if (name === 'verlauf' && userAddress) loadHistory().then(loadAccountAnalysis);
       if (name === 'dex') { loadPools(); updateDexFee(); loadChart(chartPair); paperCall({ action: 'list' }); if (userAddress && !txCache.length) loadHistory(); }
       if (name === 'tc') { initCopilot(); setTimeout(() => document.getElementById('chat-input').focus(), 50); }
