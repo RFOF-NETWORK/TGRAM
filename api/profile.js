@@ -1,5 +1,6 @@
 // Linked accounts on external portals plus public/private profile visibility.
 // Links are stored per Telegram user; other users can read them only while the profile is public.
+const crypto = require("crypto");
 const userdb = require("./_userdb");
 const { verifyInitData } = require("./extension");
 
@@ -51,6 +52,53 @@ const readLinks = async uid => (await readJson(uid, "linked_accounts", [])).filt
 const readPublic = async uid => (await readJson(uid, "profile_public", false)) === true;
 const withLabels = links => links.map(l => ({ ...l, label: providerById.get(l.provider).label }));
 
+// Real logins: Supabase Auth handles the provider sign-in; we only accept the result
+// when it carries a one-time nonce issued to a verified Telegram user.
+const OAUTH_PROVIDERS = {
+  github: { label: "GitHub", supabase: "github" },
+  google: { label: "Google", supabase: "google" },
+  microsoft: { label: "Microsoft", supabase: "azure" },
+};
+const OAUTH_TTL_MS = 10 * 60 * 1000;
+const NONCE_RE = /^[a-f0-9]{32}$/;
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+const SUPABASE_KEY =
+  process.env.SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+
+const readIdentities = async uid => (await readJson(uid, "identities", [])).filter(i => OAUTH_PROVIDERS[i.provider]);
+
+async function finishOAuth(nonce, accessToken) {
+  if (!NONCE_RE.test(nonce) || !accessToken || accessToken.length > 4096) return { ok: false, error: "bad_request" };
+  const key = `oauth_${nonce}`;
+  const [row] = await userdb.rest(`tg_user_data?key=eq.${key}&select=tg_id,value`);
+  if (!row) return { ok: false, error: "nonce_unknown" };
+  await userdb.rest(`tg_user_data?tg_id=eq.${row.tg_id}&key=eq.${key}`, { method: "DELETE" });
+  let pending;
+  try { pending = JSON.parse(row.value?.text || "{}"); } catch { pending = {}; }
+  const provider = OAUTH_PROVIDERS[pending.provider];
+  if (!provider || Date.now() > Number(pending.exp)) return { ok: false, error: "nonce_expired" };
+
+  const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${accessToken}` } });
+  if (!r.ok) return { ok: false, error: "token_invalid" };
+  const sbUser = await r.json();
+  const identity = (sbUser.identities || []).find(i => i.provider === provider.supabase);
+  if (!identity) return { ok: false, error: "provider_mismatch" };
+  const data = identity.identity_data || {};
+
+  const entry = {
+    provider: pending.provider,
+    subject: String(identity.id || data.sub || "").slice(0, 128),
+    email: String(data.email || sbUser.email || "").slice(0, 200),
+    name: String(data.full_name || data.name || data.user_name || data.preferred_username || "").slice(0, 120),
+    linked_at: new Date().toISOString(),
+  };
+  const identities = (await readIdentities(row.tg_id)).filter(i => i.provider !== entry.provider);
+  identities.push(entry);
+  await userdb.setData(row.tg_id, "identities", JSON.stringify(identities));
+  return { ok: true, provider: provider.label, name: entry.name || entry.email };
+}
+
 async function state(uid) {
   return { ok: true, public: await readPublic(uid), links: withLabels(await readLinks(uid)), providers: publicProviders };
 }
@@ -71,6 +119,16 @@ module.exports = async (req, res) => {
   } catch {
     return res.status(400).json({ error: "bad_json" });
   }
+  if (body.action === "oauth_finish") {
+    try {
+      const out = await finishOAuth(String(body.nonce || ""), String(body.accessToken || ""));
+      return res.status(out.ok ? 200 : 400).json(out);
+    } catch (e) {
+      console.error("profile oauth_finish", e.message);
+      return res.status(500).json({ error: "oauth_failed" });
+    }
+  }
+
   const user = verifyInitData(String(body.initData || ""));
   if (!user?.id) return res.status(401).json({ error: "telegram_login_required" });
 
@@ -79,6 +137,25 @@ module.exports = async (req, res) => {
     const action = body.action || "links";
 
     if (action === "links") return res.status(200).json(await state(user.id));
+
+    if (action === "overview") {
+      const [overview, base, identities] = await Promise.all([userdb.myOverview(user.id), state(user.id), readIdentities(user.id)]);
+      return res.status(200).json({ ...base, overview: { ...overview, keys: overview.keys.filter(k => !k.startsWith("oauth_")) }, identities });
+    }
+
+    if (action === "oauth_start") {
+      const provider = OAUTH_PROVIDERS[String(body.provider || "")];
+      if (!provider) return res.status(400).json({ error: "bad_provider" });
+      const nonce = crypto.randomBytes(16).toString("hex");
+      await userdb.setData(user.id, `oauth_${nonce}`, JSON.stringify({ provider: body.provider, exp: Date.now() + OAUTH_TTL_MS }));
+      return res.status(200).json({ ok: true, nonce, supabaseProvider: provider.supabase });
+    }
+
+    if (action === "identity_unlink") {
+      const identities = (await readIdentities(user.id)).filter(i => i.provider !== String(body.provider || ""));
+      await userdb.setData(user.id, "identities", JSON.stringify(identities));
+      return res.status(200).json({ ok: true, identities });
+    }
 
     if (action === "visibility") {
       await userdb.setData(user.id, "profile_public", JSON.stringify(body.public === true));

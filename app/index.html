@@ -9,6 +9,12 @@
     :root { --bg: #070b12; --card: #111827; --border: #1f2937; --primary: #38bdf8; --text: #f1f5f9; --muted: #94a3b8; --ok: #4ade80; --warn: #fbbf24; }
     html { background: var(--bg); }
     body { background: var(--bg); color: var(--text); font-family: monospace; padding: 1rem 1rem 6rem; margin: 0; line-height: 1.5; }
+    .oauth-row { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.6rem 0; }
+    .oauth-btn { display: flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--text); color: var(--bg); font-weight: 600; font-size: 0.95rem; cursor: pointer; }
+    .oauth-btn:focus-visible, .profile-avatar:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .profile-launch { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; margin: 1.2rem 0 1rem; }
+    .profile-avatar { width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--primary); background: var(--card); color: var(--primary); font-size: 1.6rem; font-weight: 700; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; padding: 0; }
+    .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
     h2, h3 { color: var(--primary); margin-top: 0; font-weight: 600; }
     .btn { background: linear-gradient(90deg, #229ed9, #0284c7); border: none; color: var(--text); padding: 0.8rem; border-radius: 8px; font-weight: bold; cursor: pointer; width: 100%; margin-top: 0.5rem; font-family: monospace; display: block; text-align: center; text-decoration: none; box-sizing: border-box; }
@@ -723,6 +729,31 @@
       <div class="list" id="pub-profile" role="status" aria-live="polite"></div>
     </div>
 
+    <div class="card">
+      <h3>Echte Logins verbinden</h3>
+      <p class="muted">Melde dich direkt beim Anbieter an. Das Konto wird an deinen Telegram-Account (TGRAM) gebunden. TON Connect und Telegram-Login bleiben weiter nutzbar.</p>
+      <div class="oauth-row">
+        <button class="oauth-btn" type="button" onclick="oauthConnect('github')"><img src="https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/github/default.svg" alt="" width="18" height="18" onerror="this.remove()">Mit GitHub anmelden</button>
+        <button class="oauth-btn" type="button" onclick="oauthConnect('google')"><img src="https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/google/default.svg" alt="" width="18" height="18" onerror="this.remove()">Mit Google anmelden</button>
+        <button class="oauth-btn" type="button" onclick="oauthConnect('microsoft')"><img src="https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/microsoft/default.svg" alt="" width="18" height="18" onerror="this.remove()">Mit Microsoft anmelden</button>
+      </div>
+      <div class="list" id="identity-list"></div>
+      <p class="muted" id="oauth-status" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="profile-launch">
+      <button class="profile-avatar" type="button" id="profile-avatar" onclick="toggleMyProfile()" aria-expanded="false" aria-controls="my-profile" aria-label="Meine Profil-Ansicht öffnen"><span id="profile-avatar-initial">?</span></button>
+      <span class="muted" id="profile-avatar-name">Profil</span>
+    </div>
+    <div class="card hidden" id="my-profile" aria-label="Meine Profil-Ansicht">
+      <h3>Meine Profil-Ansicht</h3>
+      <div id="my-profile-body"><p class="muted">Lade…</p></div>
+      <div class="chip-row" role="group" aria-label="Repo-Speicher">
+        <button class="chip" type="button" onclick="showRepoStore('local')">Lokaler Repo-Speicher</button>
+        <button class="chip" type="button" onclick="showRepoStore('global')">Globaler Repo-Speicher</button>
+      </div>
+    </div>
+
     <button class="btn btn-danger" type="button" onclick="globalLogout()">Globaler Logout</button>
   </section>
 
@@ -1059,6 +1090,106 @@
       try { renderLinks(await profileCall({ action: 'links' })); linksLoaded = true; }
       catch (e) { document.getElementById('link-status').textContent = e.message; }
     }
+    const OAUTH_LABELS = { github: 'GitHub', google: 'Google', microsoft: 'Microsoft' };
+    const PUBLIC_CONFIG_API = TGRAM_API.replace(/\/copilot$/, '/public-config');
+    function renderIdentities(list) {
+      document.getElementById('identity-list').innerHTML = (list || []).map(i =>
+        `<div class="token-balance"><span>${esc(OAUTH_LABELS[i.provider] || i.provider)}:</span><span>${esc(i.name || i.email || 'verbunden')} <button class="chip" type="button" onclick="identityUnlink('${esc(i.provider)}')">Trennen</button></span></div>`).join('');
+    }
+    async function oauthConnect(provider) {
+      const status = document.getElementById('oauth-status');
+      if (!window.Telegram?.WebApp?.initData) { status.textContent = 'Öffne die Mini App in Telegram, damit der Login an deinen TGRAM-Account gebunden wird.'; return; }
+      status.textContent = 'Starte Login…';
+      try {
+        const d = await profileCall({ action: 'oauth_start', provider });
+        const url = `https://rfof-network.github.io/TGRAM/?oauth=${encodeURIComponent(d.supabaseProvider)}&n=${d.nonce}`;
+        if (window.Telegram.WebApp.openLink) window.Telegram.WebApp.openLink(url); else window.open(url, '_blank', 'noopener');
+        status.textContent = `${OAUTH_LABELS[provider]}-Login im Browser geöffnet. Nach der Anmeldung hier auf Profil tippen, um zu aktualisieren.`;
+      } catch (e) { status.textContent = e.message; }
+    }
+    async function identityUnlink(provider) {
+      try { renderIdentities((await profileCall({ action: 'identity_unlink', provider })).identities); loadMyProfile(); }
+      catch (e) { document.getElementById('oauth-status').textContent = e.message; }
+    }
+    async function loadSupabase() {
+      const cfg = await (await fetch(PUBLIC_CONFIG_API)).json();
+      if (!cfg.supabaseUrl) throw new Error('Login-Dienst nicht konfiguriert.');
+      const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+      return createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true } });
+    }
+    async function handleOAuthReturn() {
+      const q = new URLSearchParams(location.search);
+      const nonce = q.get('n');
+      if (!nonce || !/^[a-f0-9]{32}$/.test(nonce)) return;
+      showTab('profil');
+      const status = document.getElementById('oauth-status');
+      try {
+        const sb = await loadSupabase();
+        if (q.get('oauth')) {
+          status.textContent = 'Weiterleitung zum Anbieter…';
+          const redirectTo = `${location.origin}${location.pathname}?oauth_done=1&n=${nonce}`;
+          const { error } = await sb.auth.signInWithOAuth({ provider: q.get('oauth'), options: { redirectTo } });
+          if (error) throw error;
+          return;
+        }
+        if (q.get('oauth_done')) {
+          status.textContent = 'Prüfe Login…';
+          const { data } = await sb.auth.getSession();
+          const token = data?.session?.access_token;
+          if (!token) throw new Error('Kein Login vom Anbieter erhalten.');
+          const r = await fetch(PROFILE_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'oauth_finish', nonce, accessToken: token }) });
+          const out = await r.json();
+          await sb.auth.signOut({ scope: 'local' });
+          history.replaceState(null, '', location.pathname);
+          if (!out.ok) throw new Error('Verknüpfung fehlgeschlagen: ' + (out.error || r.status));
+          status.textContent = `${out.provider} verbunden (${out.name || ''}). Du kannst zurück zu Telegram wechseln.`;
+        }
+      } catch (e) { status.textContent = e.message; }
+    }
+    window.addEventListener('load', () => { handleOAuthReturn(); });
+    function renderAvatar() {
+      const u = window.Telegram?.WebApp?.initDataUnsafe?.user;
+      if (!u) return;
+      const name = u.username ? '@' + u.username : (u.first_name || 'Profil');
+      document.getElementById('profile-avatar-name').textContent = name;
+      const btn = document.getElementById('profile-avatar');
+      if (u.photo_url) btn.innerHTML = `<img src="${esc(u.photo_url)}" alt="">`;
+      else document.getElementById('profile-avatar-initial').textContent = (u.first_name || u.username || '?').charAt(0).toUpperCase();
+    }
+    async function loadMyProfile() {
+      const body = document.getElementById('my-profile-body');
+      if (!window.Telegram?.WebApp?.initData) { body.innerHTML = '<p class="muted">Öffne die Mini App in Telegram, um dein Profil mit DB-Daten zu laden.</p>'; return; }
+      try {
+        const d = await profileCall({ action: 'overview' });
+        const o = d.overview;
+        const row = (k, v) => `<div class="token-balance"><span>${esc(k)}:</span><span>${esc(v)}</span></div>`;
+        body.innerHTML =
+          '<h4 class="set-group">Konto</h4>' +
+          row('Rolle', o.role.toUpperCase()) + row('Sichtbarkeit', d.public ? 'öffentlich' : 'privat') +
+          row('Mitglied seit', o.since ? new Date(o.since).toLocaleDateString() : '–') +
+          '<h4 class="set-group">Wallet & Verträge</h4>' +
+          row('Wallet', userAddress || 'nicht verbunden') +
+          (userAddress ? `<button class="chip" type="button" onclick="openExplorer('account', userAddress)">Verträge im Explorer</button>` : '') +
+          '<h4 class="set-group">DB-Daten</h4>' +
+          row('Stars verdient', o.stars) + row('AXF gemintet', o.axf) + row('AI-Punkte', o.points) +
+          row('Nachrichten', o.messages) + row('Zeichen (Cells)', o.chars) +
+          row('Gespeicherte Schlüssel', o.keys.join(', ') || '–') +
+          '<h4 class="set-group">Verknüpfte Konten</h4>' +
+          ((d.identities || []).map(i => row(OAUTH_LABELS[i.provider] || i.provider, i.name || i.email)).join('') +
+            (linkItems(d.links, false) || '') || '<p class="muted">Noch keine Konten verknüpft.</p>');
+        renderIdentities(d.identities);
+      } catch (e) { body.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+    }
+    function toggleMyProfile() {
+      const card = document.getElementById('my-profile');
+      const open = card.classList.toggle('hidden') === false;
+      document.getElementById('profile-avatar').setAttribute('aria-expanded', String(open));
+      if (open) { loadMyProfile(); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    }
+    function showRepoStore(scope) {
+      loadRepos(scope);
+      document.getElementById('gh-repos').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     async function setVisibility(isPublic) {
       try { renderLinks(await profileCall({ action: 'visibility', public: isPublic })); }
       catch (e) { document.getElementById('link-status').textContent = e.message; }
@@ -1130,7 +1261,7 @@
       if ((name === 'staking' || name === 'mining' || name === 'stars') && userAddress) loadJettons();
       if (name === 'mining') loadFarms().then(() => { renderLpMining(); renderTokenBrowser('mining'); });
       if (['home', 'dex', 'staking', 'mining'].includes(name)) initTokenBrowser(name);
-      if (name === 'profil') { loadSettings(); loadLinks(); }
+      if (name === 'profil') { loadSettings(); loadLinks(); renderAvatar(); }
       if (name === 'verlauf' && userAddress) loadHistory().then(loadAccountAnalysis);
       if (name === 'dex') { loadPools(); updateDexFee(); loadChart(chartPair); paperCall({ action: 'list' }); if (userAddress && !txCache.length) loadHistory(); }
       if (name === 'tc') { initCopilot(); setTimeout(() => document.getElementById('chat-input').focus(), 50); }
