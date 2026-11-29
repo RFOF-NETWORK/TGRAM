@@ -75,11 +75,11 @@ const openAppKeyboard = {
 };
 
 async function needCredits(chatId, uid, res) {
-  const link = paymentLink(uid);
+  const link = await paymentLink(uid);
   await sendReply(
     chatId,
     `Nicht genug Credits (verfuegbar: ${res.available}, benoetigt: ${res.cost}).\n` +
-      `Aufladen: TON oder NEC/BBC/AXF an den TGRAM Vault senden mit Kommentar TGRAM:${uid}\n` +
+      `Aufladen: TON oder NEC/BBC/AXF an die TGRAM Extension-Wallet senden mit Kommentar TGRAM:${uid}\n` +
       `1 TON = ${PRICING.creditsPerTon} Credits, 1 Jetton = ${PRICING.creditsPerJetton} Credit.` +
       (link ? `\n${link}` : ""),
     {},
@@ -379,8 +379,15 @@ async function handle(msg) {
     return reply(chatId, `Credits: ${b.available} verfuegbar (bezahlt ${b.paid}, verbraucht ${b.used}).`);
   }
   if (cmd === "/buy") {
-    const link = paymentLink(uid);
-    return reply(chatId, `Sende TON oder NEC/BBC/AXF an den Vault mit Kommentar:\nTGRAM:${uid}` + (link ? `\n${link}` : ""));
+    const link = await paymentLink(uid);
+    if (!link) return reply(chatId, "Die Extension-Wallet ist gerade nicht eingerichtet. Zahlungen sind voruebergehend pausiert.");
+    const ext = await extensionAddress();
+    const links = accountLinks(ext);
+    return reply(
+      chatId,
+      `Sende TON oder NEC/BBC/AXF an die Extension-Wallet:\n${ext}\nKommentar: TGRAM:${uid}\n${link}`,
+      links ? { reply_markup: { inline_keyboard: [[{ text: "Wallet auf Tonviewer", url: links.tonviewer }, { text: "Tonscan", url: links.tonscan }]] } } : {},
+    );
   }
   if (cmd === "/price") {
     return reply(

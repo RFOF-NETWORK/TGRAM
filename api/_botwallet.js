@@ -69,4 +69,10 @@ function signAIReply(subject) {
   return run;
 }
 
-module.exports = { signAIReply };
+// Address of the Extension wallet (BOT_WALLET_MNEMONIC); null when the seed is not configured.
+async function extensionAddress() {
+  const key = await loadKey();
+  return key ? WalletContractV4.create({ workchain: 0, publicKey: key.publicKey }).address.toString({ bounceable: false }) : null;
+}
+
+module.exports = { signAIReply, extensionAddress };
