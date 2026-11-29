@@ -9,6 +9,14 @@ const envVault = (process.env.TON_MULTISIG_VAULT || "").trim();
 const VAULT = envVault && !FOREIGN_ADDRESSES.has(envVault) ? envVault : OWNER_ADDRESS;
 const TONCENTER = "https://toncenter.com/api/v3";
 const { latestTx } = require("./_liteserver");
+const { extensionAddress } = require("./_botwallet");
+
+// New payments and sale links go only to the Extension wallet. The legacy vault is still read
+// so credits from earlier payments keep counting, but it is never offered as a payment target.
+async function ledgerAddresses() {
+  const ext = await extensionAddress().catch(() => null);
+  return [...new Set([ext, VAULT].filter(Boolean))];
+}
 
 const PRICING = {
   creditsPerTon: 100,        // 1 TON  -> 100 credits
@@ -40,15 +48,17 @@ async function fetchJson(url, retries = 2) {
 }
 
 const VAULT_TTL_MS = 30_000;
-let vaultCache = { at: 0, value: null, pending: null };
-// One shared fetch of the vault's transactions per 30 s, used by every ledger and footer lookup.
-async function vaultTransactions() {
-  if (vaultCache.value && Date.now() - vaultCache.at < VAULT_TTL_MS) return vaultCache.value;
-  if (vaultCache.pending) return vaultCache.pending;
-  vaultCache.pending = fetchJson(`${TONCENTER}/transactions?account=${encodeURIComponent(VAULT)}&limit=256&sort=desc`)
-    .then((d) => { vaultCache = { at: Date.now(), value: d.transactions || [], pending: null }; return vaultCache.value; })
-    .catch((e) => { vaultCache.pending = null; if (vaultCache.value) return vaultCache.value; throw e; });
-  return vaultCache.pending;
+const txCaches = new Map();
+// One shared fetch per address per 30 s, used by every ledger and footer lookup.
+async function vaultTransactions(address = VAULT) {
+  const c = txCaches.get(address) || { at: 0, value: null, pending: null };
+  txCaches.set(address, c);
+  if (c.value && Date.now() - c.at < VAULT_TTL_MS) return c.value;
+  if (c.pending) return c.pending;
+  c.pending = fetchJson(`${TONCENTER}/transactions?account=${encodeURIComponent(address)}&limit=256&sort=desc`)
+    .then((d) => { Object.assign(c, { at: Date.now(), value: d.transactions || [], pending: null }); return c.value; })
+    .catch((e) => { c.pending = null; if (c.value) return c.value; throw e; });
+  return c.pending;
 }
 
 const toHex = (hash) => {
@@ -75,9 +85,9 @@ async function ledger(subject) {
   const tag = `TGRAM:${subject}`;
   const txs = [];
   let credits = 0;
-  if (VAULT) {
+  for (const address of await ledgerAddresses()) {
     try {
-      for (const t of await vaultTransactions()) {
+      for (const t of await vaultTransactions(address)) {
         const msg = t.in_msg || {};
         const comment = msg.message_content?.decoded?.comment || "";
         if (comment.trim() !== tag) continue;
@@ -87,7 +97,7 @@ async function ledger(subject) {
       }
     } catch {}
     try {
-      const jt = await fetchJson(`${TONCENTER}/jetton/transfers?owner_address=${encodeURIComponent(VAULT)}&direction=in&limit=256&sort=desc`);
+      const jt = await fetchJson(`${TONCENTER}/jetton/transfers?owner_address=${encodeURIComponent(address)}&direction=in&limit=256&sort=desc`);
       for (const j of jt.jetton_transfers || []) {
         const comment = j.comment || j.forward_payload_comment || "";
         if (String(comment).trim() !== tag) continue;
@@ -144,9 +154,10 @@ async function charge(subject, kind) {
   return { ok: true, cost, ...b, available: b.available - cost };
 }
 
-function paymentLink(subject, ton = 1) {
-  if (!VAULT) return null;
-  return `ton://transfer/${VAULT}?amount=${Math.round(ton * 1e9)}&text=${encodeURIComponent(`TGRAM:${subject}`)}`;
+async function paymentLink(subject, ton = 1) {
+  const ext = await extensionAddress().catch(() => null);
+  if (!ext) return null;
+  return `ton://transfer/${ext}?amount=${Math.round(ton * 1e9)}&text=${encodeURIComponent(`TGRAM:${subject}`)}`;
 }
 
 async function askAI(prompt, extension, opts = {}) {
@@ -192,13 +203,14 @@ const RATE_LIMIT_TEXT = /limit reached|rate limit|pollinations\.ai\/?\?ref|get u
 
 // Latest vault transaction, which is not necessarily a payment for AI usage.
 async function botLatestTx() {
-  const lite = await latestTx(VAULT);
+  const address = (await extensionAddress().catch(() => null)) || VAULT;
+  const lite = await latestTx(address);
   if (lite) return lite;
   try {
-    const t = (await vaultTransactions())[0];
+    const t = (await vaultTransactions(address))[0];
     if (t) return { hash: t.hash, utime: t.now, fee: Number(t.total_fees || 0) / 1e9 };
   } catch {}
-  const d = await fetchJson(`https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(VAULT)}/transactions?limit=1`, 1);
+  const d = await fetchJson(`https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(address)}/transactions?limit=1`, 1);
   const t = (d.transactions || [])[0];
   return t ? { hash: t.hash, utime: t.utime, fee: Number(t.total_fees || 0) / 1e9 } : null;
 }
@@ -212,4 +224,4 @@ function rewardAI(subject) {
   return { earned: AI_REWARD_STARS, total };
 }
 
-module.exports = { PRICING, balance, charge, paymentLink, askAI, VAULT, ledger, explorerLinks, accountLinks, botLatestTx, rewardAI };
+module.exports = { PRICING, balance, charge, paymentLink, extensionAddress, askAI, VAULT, ledger, explorerLinks, accountLinks, botLatestTx, rewardAI };

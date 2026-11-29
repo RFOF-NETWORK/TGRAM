@@ -89,6 +89,10 @@
   .sheet-row .meta { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .sheet-row .meta span:last-child { font-size: 0.8rem; color: var(--muted, #8a94a6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sheet-row .right { font-size: 0.85rem; text-align: right; }
+  .tb-row { cursor: default; }
+  .tb-row a, .tb-row button { flex: none; color: var(--primary); background: none; border: 1px solid var(--border); border-radius: 8px; padding: 0.3rem 0.6rem; font: inherit; font-size: 0.8rem; cursor: pointer; text-decoration: none; }
+  .tk { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; flex: none; background: #1a2333; }
+  .tk-name { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
     @keyframes pop { from { transform: translateY(12px) scale(0.97); opacity: 0; } to { transform: none; opacity: 1; } }
 
     #chart { height: 260px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); background: #0b111e; }
@@ -214,6 +218,13 @@
       <p class="muted" style="margin-bottom:0;">Jetton-Gebühren (NEC/BBC/AXF) übernimmt <strong>@toncoing_bot</strong> als Freundschaftsbündnis mit seinen Usern.</p>
     </div>
 
+    <div class="card">
+      <h3>Alle TON(GRAM)-Token</h3>
+      <input type="search" data-tb-search="home" placeholder="Token suchen: Name, Symbol oder Adresse" aria-label="Alle TON-Token durchsuchen" />
+      <p class="muted" data-tb-count="home" style="margin:0.4rem 0;" aria-live="polite">Lade Token-Liste von STON.fi …</p>
+      <div data-tb="home"></div>
+    </div>
+
 
     <section class="card" aria-labelledby="app-tg-connect-title">
       <h3 id="app-tg-connect-title">Telegram Connect</h3>
@@ -307,6 +318,12 @@
         <button type="button" class="chip" aria-pressed="false" data-sym="AXF">AXF</button>
       </div>
       <div class="list" id="trade-list"><p class="muted">Wallet verbinden: deine Transaktionen bleiben hier sortiert nach Währung und Datum stehen.</p></div>
+    </div>
+    <div class="card">
+      <h3>Alle TON(GRAM)-Token handeln</h3>
+      <input type="search" data-tb-search="dex" placeholder="Token suchen: Name, Symbol oder Adresse" aria-label="Token zum Handeln suchen" />
+      <p class="muted" data-tb-count="dex" style="margin:0.4rem 0;" aria-live="polite">Lade Token-Liste von STON.fi …</p>
+      <div data-tb="dex"></div>
     </div>
     <div class="card">
       <h3>Liquidity Pools</h3>
@@ -453,6 +470,13 @@
       <p class="muted" style="margin-top:0;">Offizielles STON-Staking von STON.fi. Deine Wallet signiert dort, TGRAM hält keine Mittel.</p>
       <a class="btn" href="https://app.ston.fi/staking" target="_blank" rel="noopener noreferrer">Bei STON.fi staken</a>
     </div>
+    <div class="card">
+      <h3>Alle TON(GRAM)-Token staken</h3>
+      <p class="muted" style="margin-top:0;">Jeden Token mit TON in einen STON.fi-Pool einzahlen. Du erhältst LP-Token, die Swap-Gebühren verdienen und im Mining-Tab in Farms gesperrt werden können.</p>
+      <input type="search" data-tb-search="staking" placeholder="Token suchen: Name, Symbol oder Adresse" aria-label="Token zum Staken suchen" />
+      <p class="muted" data-tb-count="staking" style="margin:0.4rem 0;" aria-live="polite">Lade Token-Liste von STON.fi …</p>
+      <div data-tb="staking"></div>
+    </div>
   </section>
 
   <!-- ================= MINING ================= -->
@@ -463,8 +487,19 @@
       <div class="list" id="farm-list" aria-live="polite"><p class="muted" style="margin:0;">Lade Farms …</p></div>
     </div>
     <div class="card">
+      <h3>LP-Mining · deine LP-Token</h3>
+      <p class="muted" style="margin-top:0;">Deine bereits erschaffenen LP-Token werden mit der passenden STON.fi-Farm verbunden. In der Farm gesperrte LP-Token erhalten Rewards nach der festen Ausschüttungsrate der Farm: mehr LP bedeutet einen größeren Anteil. Mehr Liquidität einzahlen füllt den Pool.</p>
+      <div class="list" id="lp-mining" aria-live="polite"><p class="muted" style="margin:0;">Wallet verbinden, um deine LP-Token zu laden.</p></div>
+    </div>
+    <div class="card">
       <h3>Jettons & LP-Anteile</h3>
       <div class="list" id="jetton-list"><p class="muted">Wallet verbinden, um Jettons und LP-Token zu laden.</p></div>
+    </div>
+    <div class="card">
+      <h3>Alle TON(GRAM)-Token minen</h3>
+      <input type="search" data-tb-search="mining" placeholder="Token suchen: Name, Symbol oder Adresse" aria-label="Token zum Minen suchen" />
+      <p class="muted" data-tb-count="mining" style="margin:0.4rem 0;" aria-live="polite">Lade Token-Liste von STON.fi …</p>
+      <div data-tb="mining"></div>
     </div>
   </section>
 
@@ -1093,7 +1128,8 @@
       document.querySelectorAll('[data-view]').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + name));
       document.querySelectorAll('[data-nav]').forEach(b => { if (b.dataset.nav === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
       if ((name === 'staking' || name === 'mining' || name === 'stars') && userAddress) loadJettons();
-      if (name === 'mining') loadFarms();
+      if (name === 'mining') loadFarms().then(() => { renderLpMining(); renderTokenBrowser('mining'); });
+      if (['home', 'dex', 'staking', 'mining'].includes(name)) initTokenBrowser(name);
       if (name === 'profil') { loadSettings(); loadLinks(); }
       if (name === 'verlauf' && userAddress) loadHistory().then(loadAccountAnalysis);
       if (name === 'dex') { loadPools(); updateDexFee(); loadChart(chartPair); paperCall({ action: 'list' }); if (userAddress && !txCache.length) loadHistory(); }
@@ -1222,13 +1258,14 @@
           const balance = Number(BigInt(b.balance || '0') * 10000n / 10n ** BigInt(decimals)) / 10000;
           let sym = j.symbol || short(j.address);
           if (jettons[sym]) sym = `${sym}·${String(j.address).slice(-4)}`;
-          jettons[sym] = { wallet: b.wallet_address?.address, master: j.address, decimals, balance, name: j.name || sym, group: classifyJetton(j) };
+          jettons[sym] = { wallet: b.wallet_address?.address, master: j.address, decimals, balance, name: j.name || sym, img: j.image, group: classifyJetton(j) };
         });
         const rows = Object.entries(jettons).filter(([, t]) => t.balance > 0).map(([s, t]) =>
-          `<div class="list-row"><span>${esc(s)}${t.group === 'lp' ? ' (LP)' : ''}</span><span>${esc(formatAmount(t.balance))}</span></div>`);
+          `<div class="list-row"><span class="tk-name">${tokenLogo(t.img)}${esc(s)}${t.group === 'lp' ? ' (LP)' : ''}</span><span>${esc(formatAmount(t.balance))}</span></div>`);
         jl.innerHTML = rows.join("") || '<p class="muted">Keine Jettons oder LP-Token in dieser Wallet.</p>';
       } catch (e) { jl.innerHTML = '<p class="warn">Jettons konnten nicht geladen werden.</p>'; }
       renderTokens();
+      renderLpMining();
     }
 
     function renderTokens() {
@@ -1237,7 +1274,7 @@
       document.getElementById("vault-bal").textContent = bal("AXF");
       document.getElementById("mts-nec").textContent = bal("NEC");
       const explorer = m => `https://tonviewer.com/${encodeURIComponent(m)}`;
-      const row = (s, t) => `<div class="list-row"><span>${esc(s)} <span class="muted">${esc(t.name)}</span></span><span><a href="${explorer(t.master)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary)">${esc(formatAmount(t.balance))}</a></span></div>`;
+      const row = (s, t) => `<div class="list-row"><span class="tk-name">${tokenLogo(t.img)}<span>${esc(s)} <span class="muted">${esc(t.name)}</span></span></span><span><a href="${explorer(t.master)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary)">${esc(formatAmount(t.balance))}</a></span></div>`;
       const eco = Object.keys(ECO_ALIASES).map(s => {
         const t = ecoJetton(s);
         return `<div class="list-row"><span><strong>${s}</strong>${t ? '' : ' <span class="muted">(noch nicht geminted)</span>'}</span><span>${bal(s)}</span></div>`;
@@ -1461,8 +1498,8 @@
       const box = document.getElementById('farm-list');
       try {
         const d = await (await fetch('https://api.ston.fi/v1/farms')).json();
-        const farms = (d.farm_list || [])
-          .filter(f => f.status === 'operational' && (f.rewards || []).some(r => r.status === 'active') && Number(f.locked_total_lp_usd) > 1000)
+        activeFarms = (d.farm_list || []).filter(f => f.status === 'operational' && (f.rewards || []).some(r => r.status === 'active'));
+        const farms = activeFarms.filter(f => Number(f.locked_total_lp_usd) > 1000)
           .sort((a, b) => Number(b.locked_total_lp_usd) - Number(a.locked_total_lp_usd))
           .slice(0, 20);
         box.innerHTML = farms.length ? farms.map(f => {
@@ -1567,6 +1604,98 @@
       } catch (e) {
         el.innerHTML = '<p class="muted">STON.fi gerade nicht erreichbar. <a style="color:var(--primary)" href="https://app.ston.fi/pools" target="_blank" rel="noopener noreferrer">Pools direkt öffnen</a></p>';
       }
+    }
+
+    let activeFarms = [];
+    const tokenLogo = img => img
+      ? `<img class="tk" src="${esc(img)}" alt="" width="24" height="24" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'tk'}))">`
+      : '<span class="tk" aria-hidden="true"></span>';
+    const fmtPrice = p => !p ? '' : '$' + (p < 0.01 ? p.toLocaleString('en-US', { maximumSignificantDigits: 2, maximumFractionDigits: 12 }) : p.toFixed(4));
+    // Friendly (EQ…/UQ…) and raw (0:hex) addresses of the same contract compare equal.
+    function rawAddr(a) {
+      if (!a) return '';
+      if (a.includes(':')) return a.toLowerCase();
+      try {
+        const b = atob(a.replace(/-/g, '+').replace(/_/g, '/'));
+        let h = '';
+        for (let i = 2; i < 34; i++) h += b.charCodeAt(i).toString(16).padStart(2, '0');
+        return ((b.charCodeAt(1) << 24) >> 24) + ':' + h;
+      } catch (e) { return a; }
+    }
+    const farmFor = sym => activeFarms.find(f => (f.meta?.name || '').toUpperCase().split(/[\s/]+/).includes(sym.toUpperCase()));
+
+    const TB_MAX = 60;
+    const tbLimit = {};
+    async function initTokenBrowser(mode) {
+      try { await loadDexAssets(); } catch (e) {
+        const c = document.querySelector(`[data-tb-count="${mode}"]`);
+        if (c) c.textContent = 'STON.fi gerade nicht erreichbar.';
+        return;
+      }
+      renderTokenBrowser(mode);
+    }
+    function tbAction(mode, s, a) {
+      const addr = encodeURIComponent(a.addr);
+      if (mode === 'dex') return `<button type="button" data-tb-trade="${esc(s)}" aria-label="${esc(s)} handeln">Handeln</button>`;
+      if (mode === 'staking') return s === 'TON'
+        ? '<a href="https://app.ston.fi/staking" target="_blank" rel="noopener noreferrer">Staken</a>'
+        : `<a href="https://app.ston.fi/liquidity/provide?ft=TON&tt=${addr}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s)} staken">Staken</a>`;
+      if (mode === 'mining') {
+        const f = farmFor(s);
+        return f
+          ? `<a href="https://app.ston.fi/pools/${encodeURIComponent(f.pool_address)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s)} Farm öffnen">Farm ${(Number(f.apy) * 100).toFixed(0)} %</a>`
+          : `<a href="https://app.ston.fi/liquidity/provide?ft=TON&tt=${addr}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s)} Pool füllen">Pool füllen</a>`;
+      }
+      return `<a href="https://tonviewer.com/${addr}" target="_blank" rel="noopener noreferrer" aria-label="${esc(s)} im Explorer">Explorer</a>`;
+    }
+    function renderTokenBrowser(mode) {
+      const box = document.querySelector(`[data-tb="${mode}"]`);
+      if (!box || !dexAssets.size) return;
+      const q = (document.querySelector(`[data-tb-search="${mode}"]`)?.value || '').trim().toLowerCase();
+      const list = [...dexAssets.entries()]
+        .filter(([s, a]) => !q || s.toLowerCase().includes(q) || (a.name || '').toLowerCase().includes(q) || a.addr.toLowerCase() === q)
+        .sort((x, y) => (y[0] === 'TON') - (x[0] === 'TON') || y[1].pop - x[1].pop);
+      const max = tbLimit[mode] || TB_MAX;
+      box.innerHTML = list.slice(0, max).map(([s, a]) =>
+        `<div class="sheet-row tb-row">${a.img ? `<img src="${esc(a.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : '<span class="ph" aria-hidden="true"></span>'}<span class="meta"><strong>${esc(s)}</strong><span>${esc(a.name)}${a.price ? ' · ' + fmtPrice(a.price) : ''}</span></span>${tbAction(mode, s, a)}</div>`
+      ).join('') + (list.length > max ? `<button type="button" class="btn btn-ghost" data-tb-more="${mode}">${Math.min(TB_MAX, list.length - max)} weitere von ${list.length - max} zeigen</button>` : '')
+        || '<p class="muted" style="margin:0;">Kein Treffer.</p>';
+      document.querySelector(`[data-tb-count="${mode}"]`).textContent = q ? `${list.length} Treffer von ${dexAssets.size} Token` : `${dexAssets.size} Token im TON(GRAM)-Netzwerk mit Logo und Live-Kurs`;
+    }
+    document.addEventListener('input', e => {
+      const m = e.target.dataset?.tbSearch;
+      if (m) { tbLimit[m] = TB_MAX; renderTokenBrowser(m); }
+    });
+    document.addEventListener('click', e => {
+      const more = e.target.closest('[data-tb-more]');
+      if (more) { const m = more.dataset.tbMore; tbLimit[m] = (tbLimit[m] || TB_MAX) + TB_MAX; renderTokenBrowser(m); return; }
+      const t = e.target.closest('[data-tb-trade]');
+      if (t) {
+        const sym = t.dataset.tbTrade;
+        document.getElementById('dex-from').value = sym === 'TON' ? 'NEC' : 'TON';
+        document.getElementById('dex-to').value = sym;
+        updateDexFee();
+        document.getElementById('dex-amount').focus();
+      }
+    });
+
+    function renderLpMining() {
+      const box = document.getElementById('lp-mining');
+      if (!box) return;
+      if (!userAddress) { box.innerHTML = '<p class="muted" style="margin:0;">Wallet verbinden, um deine LP-Token zu laden.</p>'; return; }
+      const lps = Object.entries(jettons).filter(([, t]) => t.group === 'lp' && t.balance > 0);
+      if (!lps.length) { box.innerHTML = '<p class="muted" style="margin:0;">Noch keine LP-Token. Im Staking-Tab einen Token mit TON einzahlen, um LP-Token zu erschaffen.</p>'; return; }
+      box.innerHTML = lps.map(([s, t]) => {
+        const farm = activeFarms.find(f => rawAddr(f.pool_address) === rawAddr(t.master));
+        const pool = encodeURIComponent(farm ? farm.pool_address : t.master);
+        const status = farm
+          ? `Farm aktiv · APY ${(Number(farm.apy) * 100).toFixed(1)} % · TVL ${usd(farm.locked_total_lp_usd)}`
+          : 'Keine aktive Farm: LP verdient weiter Swap-Gebühren im Pool';
+        const action = farm
+          ? `<a href="https://app.ston.fi/pools/${pool}" target="_blank" rel="noopener noreferrer" style="color:var(--primary)">LP in Farm sperren</a>`
+          : `<a href="https://app.ston.fi/pools/${pool}" target="_blank" rel="noopener noreferrer" style="color:var(--primary)">Pool öffnen</a>`;
+        return `<div class="list-row"><span class="tk-name">${tokenLogo(t.img)}<span><strong>${esc(t.name)}</strong> · ${esc(formatAmount(t.balance))}<br><span class="muted">${status}</span></span></span><span style="text-align:right">${action}</span></div>`;
+      }).join('');
     }
 
     function setNetwork(n) {
