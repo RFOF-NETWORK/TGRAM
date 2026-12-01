@@ -228,3 +228,11 @@ Datenbank-Migration Runde 2: `botwallet_seqno_lease`.
 - DeepSec auf `api/_tonproof.js` und `api/profile.js`: 2 × Mittel, beide bestätigt, noch nicht behoben:
   1. `ton_proof`-Payload ist nicht einmalig (nur HMAC + 10 min TTL). Ein abgefangener Beweis kann innerhalb des Fensters erneut eingereicht werden. Lösung: Payload-ID beim Einlösen in `_userdb` verbrauchen.
   2. `oauth_finish` prüft nur Nonce + Supabase-Token, nicht den Telegram-Nutzer, der `oauth_start` aufgerufen hat (Konto-Verknüpfungs-CSRF). Lösung: `initData` in `oauth_finish` verlangen und mit `tg_id` der Nonce abgleichen.
+
+## 11. Browser-Sitzung (Chrome/Safari) + DeepSec-Fixes
+
+- **Problem:** Außerhalb von Telegram gab es keine signierte `initData`, daher zeigten Profil, DB-Daten, KI, Credits und Wallet nichts an.
+- **Lösung (ohne Schema-Änderung):** „Mit Telegram anmelden“ im Browser → Bot-Link `t.me/toncoing_bot?start=web_<hash>` mit Vergleichscode → Bestätigung per Button im Bot (`weblogin_<hash>` in `tg_user_data`, 5 Min., einmalig). Der Browser fragt mit seinem geheimen Wert ab und erhält eine signierte Sitzung `tgw1.…` (30 Tage), die `verifyInitData` überall wie Telegram-initData akzeptiert. Die per ton_proof verknüpfte Wallet (`wallet_verified`) wird als „Sitzung aktiv“ angezeigt.
+- **Für Transaktionen im Browser** muss Tonkeeper zusätzlich in diesem Browser verbunden werden (TON Connect speichert pro Browser). Der Owner-Adminmodus bleibt bewusst an ton_proof gebunden.
+- **DeepSec 1:** Jeder ton_proof-Payload ist jetzt nur einmal gültig (`tg_take_lease`, fail-closed).
+- **DeepSec 2:** `oauth_finish` verlangt die Sitzung desselben TGRAM-Accounts, der die Verknüpfung gestartet hat (sonst `wrong_account`, die Nonce bleibt erhalten).

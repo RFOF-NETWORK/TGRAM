@@ -208,11 +208,24 @@ async function proposeCmd(chatId, op, name, prompt, requester) {
   });
 }
 
+const WEB_LOGIN_TTL_MS = 5 * 60 * 1000;
+async function webLoginCallback(q, chatId) {
+  const [, op, code] = String(q.data).split(":");
+  const edit = text => tg("editMessageText", { chat_id: chatId, message_id: q.message.message_id, text });
+  if (q.message?.chat?.type !== "private" || !q.from?.id || !/^[a-f0-9]{32}$/.test(code || "")) return null;
+  if (op !== "ok") return edit("Browser-Login abgelehnt.");
+  await userdb.touchUser(q.from);
+  const user = { id: q.from.id, first_name: q.from.first_name || "", username: q.from.username || "" };
+  await userdb.setData(q.from.id, `weblogin_${code}`, JSON.stringify({ user, exp: Date.now() + WEB_LOGIN_TTL_MS }));
+  return edit("Browser angemeldet. Du kannst TGRAM jetzt im Browser mit deiner Sitzung nutzen.");
+}
+
 async function handleCallback(q) {
   const chatId = q.message?.chat?.id;
   const [, op, name, requester] = String(q.data || "").split(":");
   await tg("answerCallbackQuery", { callback_query_id: q.id });
   if (chatId && String(q.data || "").startsWith("gh:")) return githubCallback(q, chatId);
+  if (chatId && String(q.data || "").startsWith("web:")) return webLoginCallback(q, chatId);
   if (requester !== String(q.from?.id)) return;
   if (chatId && q.message?.chat?.type !== "private") {
     const member = await tg("getChatMember", { chat_id: chatId, user_id: q.from.id }).then((r) => r.json()).catch(() => null);
@@ -254,6 +267,17 @@ async function handle(msg) {
     if (credited) {
       await reply(Number(arg.slice(4)), `Neuer Nutzer ueber deinen Einladungslink! +${userdb.REFERRAL_POINTS} KI-Punkte.`).catch(() => {});
     }
+  }
+  if (cmd === "/start" && /^web_[a-f0-9]{32}$/.test(arg)) {
+    if (msg.chat.type !== "private") return null;
+    const code = arg.slice(4);
+    return reply(chatId, [
+      "TGRAM im Browser anmelden?",
+      `Vergleichscode: ${code.slice(0, 6).toUpperCase()}`,
+      "Nur bestätigen, wenn du den Login gerade selbst gestartet hast und im Browser derselbe Code steht.",
+    ].join("\n\n"), {
+      reply_markup: { inline_keyboard: [[{ text: "Ja, anmelden", callback_data: `web:ok:${code}` }, { text: "Nein", callback_data: `web:no:${code}` }]] },
+    });
   }
   if (me && text) {
     const inbound = cells.chain(text);

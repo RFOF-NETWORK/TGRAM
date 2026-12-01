@@ -107,6 +107,12 @@ async function verifyProof({ address, network, walletStateInit, proof }) {
   const hash = proofMessageHash(addr, proof);
   if (signature.length !== 64 || !keys.some(k => signVerify(hash, signature, k))) return { ok: false, error: "signature_invalid" };
 
+  // Single use: the lease outlives the payload TTL, so a replayed proof is rejected. Fails closed.
+  const payloadId = String(proof.payload).slice(0, 32);
+  if (!(await require("./_userdb").takeLease(`tonproof_${payloadId}`, "used", Math.ceil(PROOF_MAX_AGE_S + PAYLOAD_TTL_MS / 1000)))) {
+    return { ok: false, error: "payload_used" };
+  }
+
   const raw = addr.toRawString();
   const role = raw === (await ownerRaw()) ? "owner" : "user";
   return { ok: true, role, address: raw, session: issueSession(raw, role) };

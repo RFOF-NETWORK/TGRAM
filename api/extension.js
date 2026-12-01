@@ -9,8 +9,35 @@ const ALLOWED_ORIGINS = ["https://rfof-network.github.io", "https://tgram-tau.ve
 const MAX_AGE_S = 24 * 3600;
 const EXT_KEY = "ai_extension";
 
+// Browser session outside Telegram: issued only after the Telegram user confirmed the login in the bot
+// (api/telegram.js -> web login), so it carries the same identity as signed initData.
+const WEB_PREFIX = "tgw1.";
+const WEB_TTL_MS = 30 * 24 * 3600 * 1000;
+const webMac = body => crypto.createHmac("sha256", crypto.createHmac("sha256", "tgram-web-session").update(TOKEN).digest()).update(body).digest("base64url");
+
+function issueWebSession(user) {
+  if (!TOKEN) throw new Error("server_not_configured");
+  const u = { id: Number(user.id), first_name: String(user.first_name || "").slice(0, 64), username: String(user.username || "").slice(0, 32) };
+  const body = Buffer.from(JSON.stringify({ u, e: Date.now() + WEB_TTL_MS })).toString("base64url");
+  return { token: WEB_PREFIX + body + "." + webMac(body), user: u, exp: Date.now() + WEB_TTL_MS };
+}
+
+function readWebSession(token) {
+  const [body, mac] = token.slice(WEB_PREFIX.length).split(".");
+  if (!body || !mac || body.length > 600) return null;
+  const expected = webMac(body);
+  if (expected.length !== mac.length || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(mac))) return null;
+  try {
+    const s = JSON.parse(Buffer.from(body, "base64url").toString());
+    return Date.now() < Number(s.e) && Number.isSafeInteger(s.u?.id) ? s.u : null;
+  } catch {
+    return null;
+  }
+}
+
 function verifyInitData(initData) {
   if (!TOKEN || !initData) return null;
+  if (initData.startsWith(WEB_PREFIX)) return readWebSession(initData);
   const params = new URLSearchParams(initData);
   const hash = params.get("hash");
   if (!hash) return null;
@@ -77,3 +104,4 @@ module.exports = async (req, res) => {
 
 module.exports.getExtension = getExtension;
 module.exports.verifyInitData = verifyInitData;
+module.exports.issueWebSession = issueWebSession;

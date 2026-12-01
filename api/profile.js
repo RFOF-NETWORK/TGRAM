@@ -2,7 +2,7 @@
 // Links are stored per Telegram user; other users can read them only while the profile is public.
 const crypto = require("crypto");
 const userdb = require("./_userdb");
-const { verifyInitData } = require("./extension");
+const { verifyInitData, issueWebSession } = require("./extension");
 const tonproof = require("./_tonproof");
 
 const ALLOWED_ORIGINS = ["https://rfof-network.github.io", "https://tgram-tau.vercel.app"];
@@ -76,11 +76,16 @@ const SUPABASE_KEY =
 
 const readIdentities = async uid => (await readJson(uid, "identities", [])).filter(i => OAUTH_PROVIDERS[i.provider]);
 
-async function finishOAuth(nonce, accessToken) {
+// The browser finishing the link must be signed in as the same TGRAM account that started it,
+// so a forwarded login link can never attach someone else's provider account.
+async function finishOAuth(nonce, accessToken, initData) {
   if (!NONCE_RE.test(nonce) || !accessToken || accessToken.length > 4096) return { ok: false, error: "bad_request" };
+  const user = verifyInitData(initData);
+  if (!user?.id) return { ok: false, error: "telegram_login_required" };
   const key = `oauth_${nonce}`;
   const [row] = await userdb.rest(`tg_user_data?key=eq.${key}&select=tg_id,value`);
   if (!row) return { ok: false, error: "nonce_unknown" };
+  if (String(row.tg_id) !== String(user.id)) return { ok: false, error: "wrong_account" };
   const consumed = await userdb.rest(`tg_user_data?tg_id=eq.${row.tg_id}&key=eq.${key}`, { method: "DELETE", prefer: "return=representation" });
   if (!Array.isArray(consumed) || !consumed.length) return { ok: false, error: "nonce_unknown" };
   let pending;
@@ -143,6 +148,29 @@ module.exports = async (req, res) => {
     }
   }
 
+  // Browser login outside Telegram: the browser keeps a random secret; only its hash went into the bot link.
+  // The bot stores the confirmation under weblogin_<hash>; it is consumed once here.
+  if (body.action === "web_login_poll") {
+    const secret = String(body.secret || "");
+    if (!/^[a-f0-9]{64}$/.test(secret)) return res.status(400).json({ ok: false, error: "bad_request" });
+    try {
+      const key = `weblogin_${crypto.createHash("sha256").update(secret).digest("hex").slice(0, 32)}`;
+      const [row] = await userdb.rest(`tg_user_data?key=eq.${key}&select=tg_id,value`);
+      if (!row) return res.status(200).json({ ok: false, pending: true });
+      const consumed = await userdb.rest(`tg_user_data?tg_id=eq.${Number(row.tg_id)}&key=eq.${key}`, { method: "DELETE", prefer: "return=representation" });
+      if (!Array.isArray(consumed) || !consumed.length) return res.status(200).json({ ok: false, pending: true });
+      let pending;
+      try { pending = JSON.parse(row.value?.text || "{}"); } catch { pending = {}; }
+      if (Date.now() > Number(pending.exp) || Number(pending.user?.id) !== Number(row.tg_id)) return res.status(400).json({ ok: false, error: "login_expired" });
+      const session = issueWebSession(pending.user);
+      const wallet = await tonproof.verifiedWallet(row.tg_id);
+      return res.status(200).json({ ok: true, ...session, wallet });
+    } catch (e) {
+      console.error("profile web_login", e.message);
+      return res.status(500).json({ error: "web_login_failed" });
+    }
+  }
+
   if (body.action === "wallet_payload" || body.action === "wallet_verify" || body.action === "wallet_session") {
     try {
       if (body.action === "wallet_payload") return res.status(200).json({ ok: true, payload: tonproof.issuePayload() });
@@ -161,7 +189,7 @@ module.exports = async (req, res) => {
 
   if (body.action === "oauth_finish") {
     try {
-      const out = await finishOAuth(String(body.nonce || ""), String(body.accessToken || ""));
+      const out = await finishOAuth(String(body.nonce || ""), String(body.accessToken || ""), String(body.initData || ""));
       return res.status(out.ok ? 200 : 400).json(out);
     } catch (e) {
       console.error("profile oauth_finish", e.message);
@@ -179,8 +207,8 @@ module.exports = async (req, res) => {
     if (action === "links") return res.status(200).json(await state(user.id));
 
     if (action === "overview") {
-      const [overview, base, identities] = await Promise.all([userdb.myOverview(user.id), state(user.id), readIdentities(user.id)]);
-      return res.status(200).json({ ...base, overview: { ...overview, keys: overview.keys.filter(k => !k.startsWith("oauth_")) }, identities });
+      const [overview, base, identities, wallet] = await Promise.all([userdb.myOverview(user.id), state(user.id), readIdentities(user.id), tonproof.verifiedWallet(user.id)]);
+      return res.status(200).json({ ...base, overview: { ...overview, keys: overview.keys.filter(k => !k.startsWith("oauth_") && !k.startsWith("weblogin_")) }, identities, wallet });
     }
 
     if (action === "oauth_start") {
