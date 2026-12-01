@@ -2006,8 +2006,13 @@
       const token = localStorage.getItem("tgram_owner_session");
       if (!token) return showOwnerRole(null);
       try {
-        const j = await walletApi({ action: 'wallet_session', session: token });
+        const wantWeb = !inTelegram() && !webSession();
+        const j = await walletApi({ action: 'wallet_session', session: token, wantWeb });
         if (!j.ok) localStorage.removeItem("tgram_owner_session");
+        if (j.ok && j.web && wantWeb) {
+          localStorage.setItem(WEB_SESSION_KEY, JSON.stringify({ token: j.web.token, user: j.web.user, exp: j.web.exp }));
+          applySessionUser();
+        }
         showOwnerRole(j.ok ? j : null);
       } catch (e) { showOwnerRole(null); }
     }
@@ -2172,6 +2177,12 @@
         });
         prepareWalletProof();
         checkOwnerSession();
+        // Tonkeeper restores the connection without a new ton_proof; one signature then resumes the Telegram session here.
+        tc.connectionRestored.then(restored => {
+          if (restored && tc.connected && !inTelegram() && !webSession() && !localStorage.getItem("tgram_owner_session")) {
+            renderLoginPrompt("Deine Wallet ist verbunden. Einmal signieren, dann erscheint deine Telegram-Sitzung hier.");
+          }
+        }).catch(() => {});
         tc.onStatusChange(wallet => {
           if (wallet) {
             localStorage.setItem("tgram_owner_wallet", wallet.account.address);

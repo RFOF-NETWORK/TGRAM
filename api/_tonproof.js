@@ -177,13 +177,24 @@ async function verifiedWallet(uid) {
 
 // A wallet proven outside Telegram resumes the Telegram account that proved the same wallet inside Telegram.
 // Ambiguous links (one wallet on several accounts) resume nothing.
-async function telegramUserForWallet(raw) {
+// The owner wallet (satoramy-on.ton, role "owner") resumes the admin Telegram account even if it was never
+// proven inside Telegram, so the admin session shows in every browser.
+const ADMIN_USERNAME = (process.env.TGRAM_ADMIN_USERNAME || "satoramy").toLowerCase();
+async function telegramUserForWallet(raw, role) {
   const wallet = rawOf(raw);
   if (!wallet) return null;
   const userdb = require("./_userdb");
   const rows = await userdb.rest(`tg_user_data?key=eq.wallet_verified&value->>text=eq.${encodeURIComponent(wallet)}&select=tg_id&limit=2`);
-  if (!Array.isArray(rows) || rows.length !== 1) return null;
-  const [u] = await userdb.rest(`tg_users?tg_id=eq.${Number(rows[0].tg_id)}&select=tg_id,first_name,username`);
+  if (!Array.isArray(rows) || rows.length > 1) return null;
+  let tgId = rows.length === 1 ? Number(rows[0].tg_id) : null;
+  if (!tgId && role === "owner") {
+    const admins = await userdb.rest(`tg_users?username=ilike.${encodeURIComponent(ADMIN_USERNAME)}&select=tg_id&limit=2`);
+    if (!Array.isArray(admins) || admins.length !== 1) return null;
+    tgId = Number(admins[0].tg_id);
+    await userdb.setData(tgId, "wallet_verified", wallet);
+  }
+  if (!tgId) return null;
+  const [u] = await userdb.rest(`tg_users?tg_id=eq.${tgId}&select=tg_id,first_name,username`);
   return u ? { id: Number(u.tg_id), first_name: u.first_name || "", username: u.username || "" } : null;
 }
 
