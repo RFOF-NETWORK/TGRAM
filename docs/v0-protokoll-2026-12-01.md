@@ -131,3 +131,74 @@ Danach kann der Agent:
 7. Mit Freigabe Lücke A (Web-Telegram-Login auf dem Server) und Lücke B (`ton_proof`) in TGRAM schließen.
 8. Den Dependabot-Alarm in TGRAM prüfen.
 9. Den Cloudflare-Fehler "Workers Builds: tgram" untersuchen (besteht schon auf `main`).
+
+## 8. Untersuchungs- und Lösungsprotokoll DeepSec (01.12.2026, PR #31)
+
+Branch `v0/deepsec-fixes-2`, PR https://github.com/RFOF-NETWORK/TGRAM/pull/31. Grundlage sind die Regeln aus Abschnitt 0: nur echte Fehler und Blockaden beheben, keine neuen Funktionen, keine Umdeutung. Jede Lösung baut auf einem schon vorhandenen Mechanismus im Code auf. Die Spalte "Aufbau auf" nennt ihn.
+
+### 8.1 Vorgabe des Auftraggebers
+- Geprüfte Nutzer (Telegram-`initData`) bekommen **keine Anfrage-Limits**.
+- Ungeprüfte Anfragen laufen in einer getrennten **Gast-Umgebung**: ohne bezahlte Schlüssel, ohne Bot-Wallet, ohne Zugriff auf fremde Konten.
+- Umgesetzt in Commit `858cf47`. Feste Limits pro Nutzer wurden dort entfernt.
+
+### 8.2 Runde 1: Befunde und Lösungen (Commits `79dc835`, `8e333f8`, `6e20897`)
+
+| # | Befund (Datei) | Ursache | Lösung | Aufbau auf |
+|---|---|---|---|---|
+| 1 | Geschützte Profil-Keys über `/speichern` überschreibbar (`api/_botcmds.js`, `api/profile.js`). **High** | Keine Sperrliste für System-Keys | Reservierte Keys (`identities`, `ton_address`, …) werden abgelehnt | `tg_user_data` Key/Value |
+| 2 | Credits mit fremder ID abbuchbar (`api/_economy.js`) | `subject` kam vom Client | `subject` = verifizierte tg_id | `verifyInitData()` |
+| 3 | OAuth-Nonce nicht an den Aufrufer gebunden (`api/profile.js`) | Nonce ohne Prüfung der tg_id beim Einlösen | Die Nonce gilt nur für die tg_id, die sie erzeugt hat | vorhandene `oauth_<nonce>` |
+| 4 | Gruppen: jeder konnte Befehle freigeben (`api/telegram.js`) | Keine Rollenprüfung | Nur Admins/Creator (`getChatMember`) | Telegram Bot API |
+| 5 | Wallet-Adresse ohne Nachweis gesetzt (Lücke B) | `ton_address` kam ungeprüft vom Client | `ton_proof` wird auf dem Server geprüft (`api/_tonproof.js`, 15 Minuten gültig). DB-Trigger `tg_lock_ton_address`: nur `service_role` darf `ton_address` setzen | TON Connect, Supabase |
+| 6 | Launchpad listete fremde Jettons (`api/launches.js`) | Kein Besitznachweis | Nur die nachgewiesene Admin-Wallet des Jettons | `get_jetton_data` + #5 |
+| 7 | Bot-Wallet: parallele Transaktionen mit gleicher Seqno (`api/_botwallet.js`) | Keine Sperre | Sperre eingebaut (in Runde 2 verbessert, siehe 8.3 #3) | `rateHit` |
+| 8 | Bezahlte Credits gingen bei älteren Zahlungen verloren (`api/_economy.js`) | Ledger nur im Speicher/Fenster | Tabelle `tg_paid_ledger` (PK `tx_hash, token`, RLS an) | Supabase |
+| 9 | Referral-Reihenfolge, AXF-Abrechnung (Seitenabruf, Rückerstattung), Paper-Trade-Paare | Logikfehler | Korrigiert in `_economy.js`, `_axf.js`, `paper-trade.js` | vorhandene Funktionen |
+| 10 | AXF-Minter: Admin-Übergabe in einem Schritt, Bounce senkte Supply nicht (`JettonMinter.tolk`) | Tippfehler sperrt Rechte; Supply falsch | Übergabe in zwei Schritten (der neue Admin bestätigt selbst); Bounce senkt `totalSupply` | TEP-74-Minter |
+| 11 | Vault-Owner, Jetton-Allowlist, OAuth-Zustimmung, Admin per ID, `settings.js`-Muster | siehe Commit `79dc835` | Eingeschränkt auf die vorhandenen Werte | vorhandene Env-Namen |
+
+Datenbank-Migration Runde 1: `deepsec_paid_ledger_and_wallet_lock` (Tabelle `tg_paid_ledger`, Trigger `tg_lock_ton_address`).
+
+### 8.3 Runde 2: DeepSec auf dem gesamten Projekt (5 bestätigt, 0 verworfen), Commit `75077ee`
+
+| # | Befund (Datei) | Ursache | Lösung | Aufbau auf |
+|---|---|---|---|---|
+| 1 | KI-Trader: unbegrenzte KI-Aufrufe (`api/ai-trader.js`). Medium | Folge von 8.1 (keine Limits) | **Kein Nutzerlimit.** Ein Signal pro Paar und Kerzenzeitraum wird zwischengespeichert. Gleiche Anfragen lösen keinen neuen KI-Aufruf aus | vorhandene Kerzendaten |
+| 2 | Bot: unbegrenzte kostenlose KI-Antworten (`api/telegram.js`). Medium | Folge von 8.1 | **Kein Nutzerlimit.** Eine globale Bremse `AI_GLOBAL_PER_MIN` gilt für alle zusammen und greift nur bei Missbrauch | `rateHit("global", …)` |
+| 3 | Seqno-Slot im festen Zeitfenster (`api/_botwallet.js`). Bug | Festes 15-Sekunden-Fenster: zwei Slots können Sekunden auseinander liegen | Atomare Lease in Postgres (`tg_take_lease` / `tg_release_lease`, Tabelle `tg_lease`, nur Server). Die Lease wird erst nach `findTx` freigegeben | Supabase RPC |
+| 4 | Gruppen-Admin-Prüfung las HTTP-Status statt Rolle (`api/telegram.js`). Bug | `tg()` liefert die rohe `fetch`-Response | `.json()` lesen und `result.status` prüfen | Fix zu 8.2 #4 |
+| 5 | Vault nimmt TON an, hat aber keine Auszahlung (`energy-storage-vault.tolk`). Bug | Kein ausgehender Handler, nicht upgradebar | `OP_WITHDRAW` (`0x57445257`), nur Owner, Mindestreserve bleibt im Vault. Unbekannte Op → `0xFFFF` | vorhandene Owner-Prüfung (401) |
+
+Datenbank-Migration Runde 2: `botwallet_seqno_lease`.
+
+### 8.4 Vault-Contract kompiliert und getestet (Commit `66d5dc5`)
+- **Befund beim Kompilieren:** Der Kopf deklarierte `tolk 0.6`, der Code nutzt aber Tolk-1.x-Syntax (`struct`, `createMessage`). Außerdem verlangt Tolk 1.x `(flags & 1) != 0` statt `if (flags & 1)`.
+- **Lösung:** Beides korrigiert. Kompiliert mit **Tolk 1.4.0**, demselben Compiler wie die AXF-Contracts.
+- Code-Hash (im Manifest `contracts-manifest.json` → `energyVault.codeHash`): `BF54879AF31681B342E0D99A936511652F695A394A838E21F773996FD3F9CF32`
+- Test in `@ton/sandbox` (lokale Emulation, kein echtes Geld): **13 bestanden, 0 fehlgeschlagen**.
+  - Deploy; Bag-ID am Anfang 0; der Owner setzt Bag-ID und speichert Payload.
+  - Ein Fremder bekommt bei Bag-ID, Payload und Auszahlung jeweils **401**.
+  - Der Owner zahlt 0,5 TON aus (Vault 1,0997 → 0,6494 TON).
+  - Eine Auszahlung unter die Reserve und eine Auszahlung von 0 ergeben **402**. Eine Auszahlung bis genau zur Reserve ist erlaubt.
+  - Unbekannte Op ergibt **0xFFFF**. Eine leere Nachricht gilt als Aufladung, auch von Fremden.
+- **Nicht deployt.** Ein Mainnet-Deploy kostet echte TON von der Bot-Wallet und lässt sich nicht rückgängig machen. Er braucht die ausdrückliche Freigabe des Owners.
+
+### 8.5 Ergebnis der Prüfung beim Zusammenführen mit `main`
+- `main` (mit PR #32 "Settings-Lock neu versiegeln (v2)") wurde konfliktfrei in den Branch übernommen.
+- `node scripts/settings-lock.js` meldet danach: **`Locked settings changed: api/settings.js`**.
+- **Ursache:** Commit `79dc835` in diesem PR hat in `api/settings.js` zwei Freigabemuster enger gefasst:
+  - `TONCONNECT_MANIFEST_URL` → `TONCONNECT_MANIFEST_URL\d*(_\d+)*$`
+  - `RFOF_EBENE\d_` → `RFOF_EBENE\d_(GITHUB_URL|MAIN_DOMAIN|SUBDOMAINS)$`
+  - Damit werden nur noch die vorhandenen Env-Namen öffentlich angezeigt, keine beliebigen neuen.
+- **Folge:** Der Check "verify" wird für PR #31 fehlschlagen, bis das Siegel erneuert ist.
+- **Nicht automatisch behoben.** Laut Skript ist `--write` nur in einer vom Owner freigegebenen Änderung erlaubt (gleiches Vorgehen wie in 6a und PR #32).
+
+### 8.6 Nicht getestet
+- `ton_proof` mit einer echten Wallet (nur Syntax und Modulladen geprüft).
+- DeepSec wurde nach den Fixes aus Runde 2 nicht erneut ausgeführt.
+
+### 8.7 Offene Punkte aus diesem Abschnitt (ergänzen Abschnitt 7)
+1. Owner: Siegel für `api/settings.js` freigeben (`node scripts/settings-lock.js --write`), danach PR #31 mergen.
+2. Nutzer mit schon verbundener Wallet müssen sie **einmal neu verbinden**, damit ein `ton_proof` entsteht.
+3. Owner: Mainnet-Deploy des Vaults (oder des AXF-Minters) ausdrücklich freigeben.
+4. Punkt 7 aus Abschnitt 7 (Lücke B, `ton_proof`) ist mit PR #31 im Code erledigt. Lücke A (Web-Telegram-Login) bleibt offen.
