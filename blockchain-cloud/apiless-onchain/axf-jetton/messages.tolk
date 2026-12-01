@@ -69,6 +69,10 @@ struct (0x00000003) ChangeMinterAdmin {
     newAdminAddress: address
 }
 
+struct (0xfb88e119) ClaimMinterAdmin {
+    queryId: uint64
+}
+
 struct (0x00000004) ChangeMinterContent {
     queryId: uint64
     newContent: cell

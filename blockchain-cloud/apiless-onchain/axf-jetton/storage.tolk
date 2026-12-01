@@ -8,6 +8,7 @@ struct WalletStorage {
 struct MinterStorage {
     totalSupply: coins
     adminAddress: address
+    nextAdminAddress: address?
     content: cell
     jettonWalletCode: cell
 }

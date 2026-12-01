@@ -213,6 +213,10 @@ async function handleCallback(q) {
   await tg("answerCallbackQuery", { callback_query_id: q.id });
   if (chatId && String(q.data || "").startsWith("gh:")) return githubCallback(q, chatId);
   if (requester !== String(q.from?.id)) return;
+  if (chatId && q.message?.chat?.type !== "private") {
+    const member = await tg("getChatMember", { chat_id: chatId, user_id: q.from.id }).catch(() => null);
+    if (!member || !["administrator", "creator"].includes(member.status)) return;
+  }
   if (!chatId || op === "deny" || !NAME_RE.test(name || "")) {
     return tg("editMessageText", { chat_id: chatId, message_id: q.message.message_id, text: "Abgelehnt." });
   }
@@ -232,7 +236,7 @@ async function handle(msg) {
   if (msg.successful_payment) {
     const p = msg.successful_payment;
     if (isAxfPayload(p.invoice_payload, uid)) {
-      const c = await axfClaims(uid).catch(() => null);
+      const c = await axfClaims(uid, { fresh: true }).catch(() => null);
       return reply(chatId, `Danke! ${p.total_amount} Stars -> ${p.total_amount * AXF_PER_STAR} AXF.` + (c ? `\n${axfStatus(c)}` : ""));
     }
     const b = await balance(uid);
@@ -243,6 +247,13 @@ async function handle(msg) {
   const cmd = cmdRaw.split("@")[0].toLowerCase();
   const arg = rest.join(" ").trim();
   const me = msg.from ? await userdb.touchUser(msg.from).catch(e => (console.error("userdb", e.message), null)) : null;
+  // setReferrer only credits users without earlier events, so it must run before this message is logged.
+  if (cmd === "/start" && me && /^ref_\d{1,15}$/.test(arg)) {
+    const credited = await userdb.setReferrer(uid, arg.slice(4)).catch(e => (console.error("referral", e.message), false));
+    if (credited) {
+      await reply(Number(arg.slice(4)), `Neuer Nutzer ueber deinen Einladungslink! +${userdb.REFERRAL_POINTS} KI-Punkte.`).catch(() => {});
+    }
+  }
   if (me && text) {
     const inbound = cells.chain(text);
     await userdb
@@ -267,7 +278,7 @@ async function handle(msg) {
   if (cmd === "/speichern") {
     const [key, ...val] = arg.split(" ");
     const k = (key || "").toLowerCase();
-    if (!userdb.KEY_RE.test(k) || k.startsWith("_") || !val.join(" ").trim()) return reply(chatId, "Nutzung: /speichern <name> <text> (name: a-z, 0-9, _ -, nicht mit _ beginnen)");
+    if (!userdb.KEY_RE.test(k) || k.startsWith("_") || userdb.isReservedKey(k) || !val.join(" ").trim()) return reply(chatId, "Nutzung: /speichern <name> <text> (name: a-z, 0-9, _ -, nicht mit _ beginnen)");
     await userdb.setData(uid, k, val.join(" ").trim());
     return reply(chatId, `Gespeichert in deiner Datenbank: ${k}`);
   }
@@ -345,12 +356,6 @@ async function handle(msg) {
     return reply(chatId, "Nutzung: /cmd add|remove|list name [prompt]");
   }
 
-  if (cmd === "/start" && me && /^ref_\d{1,15}$/.test(arg)) {
-    const credited = await userdb.setReferrer(uid, arg.slice(4)).catch(e => (console.error("referral", e.message), false));
-    if (credited) {
-      await reply(Number(arg.slice(4)), `Neuer Nutzer ueber deinen Einladungslink! +${userdb.REFERRAL_POINTS} KI-Punkte.`).catch(() => {});
-    }
-  }
   if (cmd === "/start" || cmd === "/app") {
     return reply(chatId, "Willkommen bei TGRAM. Schreib mir einfach - die KI ist kostenlos. Mini App, DEX (1 % Gebuehr) und Mini Game ueber den Knopf.", openAppKeyboard);
   }

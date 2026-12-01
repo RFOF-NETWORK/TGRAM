@@ -48,7 +48,14 @@ async function readJson(uid, key, fallback) {
   }
 }
 
-const readLinks = async uid => (await readJson(uid, "linked_accounts", [])).filter(l => providerById.has(l.provider));
+const readLinks = async uid => {
+  const stored = await readJson(uid, "linked_accounts", []);
+  if (!Array.isArray(stored)) return [];
+  return stored
+    .filter(l => l && providerById.has(l.provider))
+    .map(l => ({ ...l, url: normalizeUrl(providerById.get(l.provider), l.url) }))
+    .filter(l => l.url);
+};
 const readPublic = async uid => (await readJson(uid, "profile_public", false)) === true;
 const withLabels = links => links.map(l => ({ ...l, label: providerById.get(l.provider).label }));
 
@@ -73,7 +80,8 @@ async function finishOAuth(nonce, accessToken) {
   const key = `oauth_${nonce}`;
   const [row] = await userdb.rest(`tg_user_data?key=eq.${key}&select=tg_id,value`);
   if (!row) return { ok: false, error: "nonce_unknown" };
-  await userdb.rest(`tg_user_data?tg_id=eq.${row.tg_id}&key=eq.${key}`, { method: "DELETE" });
+  const consumed = await userdb.rest(`tg_user_data?tg_id=eq.${row.tg_id}&key=eq.${key}`, { method: "DELETE", headers: { Prefer: "return=representation" } });
+  if (!Array.isArray(consumed) || !consumed.length) return { ok: false, error: "nonce_unknown" };
   let pending;
   try { pending = JSON.parse(row.value?.text || "{}"); } catch { pending = {}; }
   const provider = OAUTH_PROVIDERS[pending.provider];

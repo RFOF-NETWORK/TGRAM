@@ -24,25 +24,55 @@ async function tg(method, params) {
 const payloadFor = (uid) => `${PAYLOAD_PREFIX}${uid}`;
 const isAxfPayload = (payload, uid) => payload === payloadFor(uid);
 
-async function axfClaims(uid) {
-  let stars = 0;
-  let payments = 0;
-  let refunded = 0;
+const LEDGER_TTL_MS = 60_000;
+let ledgerCache = { at: 0, value: null, pending: null };
+
+// One pass over the Star history per instance per minute, shared by every caller.
+// Entries are keyed by id + direction so offset shifts between pages never count twice.
+// A refund carries the id of the charge it returns, so only refunds of AXF charges reduce claims.
+async function readLedger() {
+  const charges = new Map();
+  const refunds = new Map();
   for (let page = 0; page < MAX_PAGES; page++) {
     const { transactions = [] } = await tg("getStarTransactions", { offset: page * PAGE, limit: PAGE });
     for (const t of transactions) {
       const s = t.source;
-      if (s?.type === "user" && String(s.user?.id) === String(uid) && isAxfPayload(s.invoice_payload, uid)) {
-        stars += t.amount;
-        payments++;
+      if (s?.type === "user" && typeof s.invoice_payload === "string" && s.invoice_payload.startsWith(PAYLOAD_PREFIX)) {
+        charges.set(t.id, { uid: String(s.user?.id), amount: t.amount, payload: s.invoice_payload });
       }
-      // Refunds leave the bot as outgoing transactions to the user; they cancel AXF claims.
       const r = t.receiver;
-      if (r?.type === "user" && String(r.user?.id) === String(uid)) refunded += t.amount;
+      if (r?.type === "user") refunds.set(t.id, { uid: String(r.user?.id), amount: t.amount });
     }
     if (transactions.length < PAGE) break;
   }
-  stars = Math.max(0, stars - refunded);
+  const perUser = new Map();
+  for (const [id, c] of charges) {
+    if (!isAxfPayload(c.payload, c.uid)) continue;
+    const u = perUser.get(c.uid) || { stars: 0, payments: 0 };
+    const refund = refunds.get(id);
+    if (refund && refund.uid === c.uid) {
+      u.stars += Math.max(0, c.amount - refund.amount);
+    } else {
+      u.stars += c.amount;
+      u.payments++;
+    }
+    perUser.set(c.uid, u);
+  }
+  return perUser;
+}
+
+async function ledger() {
+  if (ledgerCache.value && Date.now() - ledgerCache.at < LEDGER_TTL_MS) return ledgerCache.value;
+  if (ledgerCache.pending) return ledgerCache.pending;
+  ledgerCache.pending = readLedger()
+    .then(value => { ledgerCache = { at: Date.now(), value, pending: null }; return value; })
+    .catch(e => { ledgerCache.pending = null; if (ledgerCache.value) return ledgerCache.value; throw e; });
+  return ledgerCache.pending;
+}
+
+async function axfClaims(uid, { fresh = false } = {}) {
+  if (fresh) ledgerCache = { at: 0, value: ledgerCache.value, pending: ledgerCache.pending };
+  const { stars = 0, payments = 0 } = (await ledger()).get(String(uid)) || {};
   return { stars, payments, axf: stars * AXF_PER_STAR, onchain: Boolean(AXF_MINTER), minter: AXF_MINTER || null };
 }
 
