@@ -176,12 +176,19 @@ module.exports = async (req, res) => {
       if (body.action === "wallet_payload") return res.status(200).json({ ok: true, payload: tonproof.issuePayload() });
       if (body.action === "wallet_session") {
         const session = tonproof.readSession(body.session);
-        return res.status(session ? 200 : 401).json(session ? { ok: true, ...session } : { ok: false, error: "session_invalid" });
+        if (!session) return res.status(401).json({ ok: false, error: "session_invalid" });
+        const out = { ok: true, ...session };
+        // A server-signed wallet session outside Telegram resumes the linked Telegram account.
+        if (body.wantWeb && !body.initData) {
+          const tgUser = await tonproof.telegramUserForWallet(session.address, session.role);
+          if (tgUser) out.web = issueWebSession(tgUser);
+        }
+        return res.status(200).json(out);
       }
       const out = await tonproof.verifyProof(body.wallet || {});
       if (out.ok && body.initData) await tonproof.linkWallet(out.address, { initData: body.initData });
       if (out.ok && !body.initData) {
-        const tgUser = await tonproof.telegramUserForWallet(out.address);
+        const tgUser = await tonproof.telegramUserForWallet(out.address, out.role);
         if (tgUser) out.web = issueWebSession(tgUser);
       }
       return res.status(out.ok ? 200 : 401).json(out);
