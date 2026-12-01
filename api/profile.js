@@ -113,7 +113,7 @@ async function state(uid) {
 }
 
 module.exports = async (req, res) => {
-  if (req.query?.__route === "tonproof") return tonproof(req, res);
+  if (req.query?.__route === "tonproof") return tonproof.handler(req, res);
   const origin = req.headers.origin || "";
   if (ALLOWED_ORIGINS.includes(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Vary", "Origin");
@@ -142,6 +142,23 @@ module.exports = async (req, res) => {
       return res.status(500).json({ error: "oauth_failed" });
     }
   }
+
+  if (body.action === "wallet_payload" || body.action === "wallet_verify" || body.action === "wallet_session") {
+    try {
+      if (body.action === "wallet_payload") return res.status(200).json({ ok: true, payload: tonproof.issuePayload() });
+      if (body.action === "wallet_session") {
+        const session = tonproof.readSession(body.session);
+        return res.status(session ? 200 : 401).json(session ? { ok: true, ...session } : { ok: false, error: "session_invalid" });
+      }
+      const out = await tonproof.verifyProof(body.wallet || {});
+      if (out.ok && body.initData) await tonproof.linkWallet(out.address, { initData: body.initData });
+      return res.status(out.ok ? 200 : 401).json(out);
+    } catch (e) {
+      console.error("profile wallet", e.message);
+      return res.status(500).json({ error: "wallet_login_failed" });
+    }
+  }
+
   if (body.action === "oauth_finish") {
     try {
       const out = await finishOAuth(String(body.nonce || ""), String(body.accessToken || ""));

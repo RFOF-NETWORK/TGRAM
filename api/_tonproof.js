@@ -1,86 +1,135 @@
-// TON Connect ton_proof: the wallet signs a server-issued payload, so a linked or owner
-// address is only accepted after the wallet itself proved it holds the key.
-// GET  ?op=payload         -> { payload }
-// POST { account, proof, initData?, accessToken? } -> { ok, address, owner }
+// TON Connect ton_proof verification and the owner admin session.
+// Admin = the wallet that satoramy-on.ton resolves to, proven by a signature checked here on the server.
 const crypto = require("crypto");
-const { Address, Cell, loadStateInit, contractAddress } = require("@ton/core");
+const { Address, Cell, loadStateInit } = require("@ton/core");
 const { signVerify } = require("@ton/crypto");
-const { TonClient } = require("@ton/ton");
-const userdb = require("./_userdb");
-const { verifyInitData } = require("./extension");
 
-const ALLOWED_ORIGINS = ["https://rfof-network.github.io", "https://tgram-tau.vercel.app"];
-const ALLOWED_DOMAINS = new Set(["rfof-network.github.io", "tgram-tau.vercel.app"]);
-const MAX_AGE_S = 24 * 60 * 60;
-const client = new TonClient({ endpoint: "https://toncenter.com/api/v2/jsonRPC" });
+const OWNER_DOMAIN = process.env.TGRAM_OWNER_DOMAIN || "satoramy-on.ton";
+const OWNER_FALLBACK = "UQDk-1Gqc4YIC22LTAAZLxomhkyp-V52B0yaeHgmk3t9Lli6";
+const ALLOWED_DOMAINS = ["rfof-network.github.io", "tgram-tau.vercel.app"];
+const PAYLOAD_TTL_MS = 10 * 60 * 1000;
+const PROOF_MAX_AGE_S = 15 * 60;
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
-const secret = () => crypto.createHash("sha256").update(`tonproof:${process.env.TELEGRAM_BOT_TOKEN || ""}`).digest();
-const mac = ts => crypto.createHmac("sha256", secret()).update(ts).digest("hex").slice(0, 32);
+function secret() {
+  const token = process.env.TELEGRAM_BOT_TOKEN || "";
+  if (!token) throw new Error("server_not_configured");
+  return crypto.createHmac("sha256", "tgram-owner-session").update(token).digest();
+}
+
+const b64u = buf => Buffer.from(buf).toString("base64url");
+const sign = data => b64u(crypto.createHmac("sha256", secret()).update(data).digest());
+const safeEqual = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 function issuePayload() {
-  const ts = Math.floor(Date.now() / 1000).toString(16).padStart(16, "0");
-  return ts + mac(ts);
+  const body = crypto.randomBytes(16).toString("hex") + Date.now().toString(36);
+  return body + "." + sign("payload:" + body);
 }
 
-function payloadValid(p) {
-  if (!/^[0-9a-f]{48}$/.test(String(p || ""))) return false;
-  const ts = p.slice(0, 16);
-  const expected = Buffer.from(mac(ts));
-  const given = Buffer.from(p.slice(16));
-  if (!crypto.timingSafeEqual(expected, given)) return false;
-  return Math.floor(Date.now() / 1000) - parseInt(ts, 16) <= MAX_AGE_S;
+function payloadValid(payload) {
+  const [body, mac] = String(payload || "").split(".");
+  if (!body || !mac || body.length > 64 || !safeEqual(mac, sign("payload:" + body))) return false;
+  return Date.now() - parseInt(body.slice(32), 36) < PAYLOAD_TTL_MS;
 }
 
-const rawOf = a => { try { return Address.parse(String(a || "")).toRawString().toLowerCase(); } catch { return ""; } };
-
-async function publicKeysFor(address, stateInitB64) {
-  const keys = [];
+let ownerCache = { raw: null, at: 0 };
+async function ownerRaw() {
+  if (ownerCache.raw && Date.now() - ownerCache.at < 10 * 60 * 1000) return ownerCache.raw;
+  let raw = null;
   try {
-    const r = await client.runMethod(address, "get_public_key");
-    keys.push(Buffer.from(r.stack.readBigNumber().toString(16).padStart(64, "0"), "hex"));
+    const r = await fetch(`https://tonapi.io/v2/dns/${encodeURIComponent(OWNER_DOMAIN)}/resolve`, { signal: AbortSignal.timeout(5000) });
+    if (r.ok) raw = (await r.json())?.wallet?.address || null;
   } catch {}
-  if (!keys.length && stateInitB64) {
+  raw = Address.parse(raw || OWNER_FALLBACK).toRawString();
+  ownerCache = { raw, at: Date.now() };
+  return raw;
+}
+
+// Wallet v3/v4 data: seqno(32) subwallet(32) pubkey(256). Wallet v5: flag(1) seqno(32) walletId(32) pubkey(256).
+// The stateInit must hash to the address, so every candidate key really belongs to that wallet.
+function keysFromStateInit(stateInitB64, address) {
+  const cell = Cell.fromBase64(stateInitB64);
+  if (!cell.hash().equals(address.hash)) return [];
+  const init = loadStateInit(cell.beginParse());
+  if (!init.data) return [];
+  const keys = [];
+  for (const skip of [64, 65]) {
     try {
-      const init = loadStateInit(Cell.fromBase64(stateInitB64).beginParse());
-      if (!contractAddress(address.workChain, init).equals(address) || !init.data) return keys;
-      // v3/v4: seqno(32) subwallet(32) key(256); v5r1: flag(1) seqno(32) walletId(32) key(256).
-      for (const skip of [64, 65]) {
-        try {
-          const s = init.data.beginParse();
-          s.skip(skip);
-          keys.push(s.loadBuffer(32));
-        } catch {}
-      }
+      const s = init.data.beginParse();
+      s.skip(skip);
+      keys.push(s.loadBuffer(32));
     } catch {}
   }
   return keys;
 }
 
-async function verifyProof(account, proof) {
-  if (!account || !proof || !payloadValid(proof.payload)) return null;
-  let address;
-  try { address = Address.parse(String(account.address)); } catch { return null; }
-  const domain = String(proof.domain?.value || "");
-  if (!ALLOWED_DOMAINS.has(domain) || Number(proof.domain?.lengthBytes) !== Buffer.byteLength(domain)) return null;
-  const ts = Number(proof.timestamp);
-  if (!Number.isSafeInteger(ts) || Math.abs(Date.now() / 1000 - ts) > MAX_AGE_S) return null;
-
-  const wc = Buffer.alloc(4); wc.writeInt32BE(address.workChain);
-  const dl = Buffer.alloc(4); dl.writeUInt32LE(Buffer.byteLength(domain));
-  const tsb = Buffer.alloc(8); tsb.writeBigUInt64LE(BigInt(ts));
-  const message = Buffer.concat([Buffer.from("ton-proof-item-v2/"), wc, address.hash, dl, Buffer.from(domain), tsb, Buffer.from(proof.payload)]);
-  const full = crypto.createHash("sha256").update(Buffer.concat([
-    Buffer.from([0xff, 0xff]), Buffer.from("ton-connect"), crypto.createHash("sha256").update(message).digest(),
-  ])).digest();
-  const signature = Buffer.from(String(proof.signature || ""), "base64");
-  if (signature.length !== 64) return null;
-
-  for (const key of await publicKeysFor(address, account.walletStateInit)) {
-    if (key.length === 32 && signVerify(full, signature, key)) return address.toRawString().toLowerCase();
+async function keyFromChain(rawAddress) {
+  try {
+    const r = await fetch(`https://tonapi.io/v2/wallet/${encodeURIComponent(rawAddress)}/get-public-key`, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return [];
+    const key = Buffer.from(String((await r.json())?.public_key || ""), "hex");
+    return key.length === 32 ? [key] : [];
+  } catch {
+    return [];
   }
-  return null;
 }
 
+function proofMessageHash(address, proof) {
+  const wc = Buffer.alloc(4);
+  wc.writeInt32BE(address.workChain);
+  const domain = Buffer.from(String(proof.domain.value));
+  const domainLen = Buffer.alloc(4);
+  domainLen.writeUInt32LE(domain.length);
+  const ts = Buffer.alloc(8);
+  ts.writeBigUInt64LE(BigInt(proof.timestamp));
+  const msg = Buffer.concat([Buffer.from("ton-proof-item-v2/"), wc, address.hash, domainLen, domain, ts, Buffer.from(String(proof.payload))]);
+  const msgHash = crypto.createHash("sha256").update(msg).digest();
+  return crypto.createHash("sha256").update(Buffer.concat([Buffer.from([0xff, 0xff]), Buffer.from("ton-connect"), msgHash])).digest();
+}
+
+async function verifyProof({ address, network, walletStateInit, proof }) {
+  if (!proof || !proof.domain || !proof.signature || !proof.payload) return { ok: false, error: "proof_missing" };
+  if (String(network) !== "-239") return { ok: false, error: "mainnet_only" };
+  if (!ALLOWED_DOMAINS.includes(String(proof.domain.value))) return { ok: false, error: "domain_not_allowed" };
+  if (Number(proof.domain.lengthBytes) !== Buffer.byteLength(String(proof.domain.value))) return { ok: false, error: "domain_invalid" };
+  if (Math.abs(Date.now() / 1000 - Number(proof.timestamp)) > PROOF_MAX_AGE_S) return { ok: false, error: "proof_expired" };
+  if (!payloadValid(proof.payload)) return { ok: false, error: "payload_invalid" };
+
+  let addr;
+  try { addr = Address.parse(String(address)); } catch { return { ok: false, error: "address_invalid" }; }
+
+  let keys = [];
+  try { if (walletStateInit) keys = keysFromStateInit(String(walletStateInit), addr); } catch {}
+  if (!keys.length) keys = await keyFromChain(addr.toRawString());
+  if (!keys.length) return { ok: false, error: "public_key_unavailable" };
+
+  const signature = Buffer.from(String(proof.signature), "base64");
+  const hash = proofMessageHash(addr, proof);
+  if (signature.length !== 64 || !keys.some(k => signVerify(hash, signature, k))) return { ok: false, error: "signature_invalid" };
+
+  const raw = addr.toRawString();
+  const role = raw === (await ownerRaw()) ? "owner" : "user";
+  return { ok: true, role, address: raw, session: issueSession(raw, role) };
+}
+
+function issueSession(raw, role) {
+  const body = b64u(JSON.stringify({ a: raw, r: role, e: Date.now() + SESSION_TTL_MS }));
+  return body + "." + sign("session:" + body);
+}
+
+function readSession(token) {
+  const [body, mac] = String(token || "").split(".");
+  if (!body || !mac || body.length > 400 || !safeEqual(mac, sign("session:" + body))) return null;
+  try {
+    const s = JSON.parse(Buffer.from(body, "base64url").toString());
+    return Date.now() < Number(s.e) ? { address: s.a, role: s.r, expires: s.e } : null;
+  } catch {
+    return null;
+  }
+}
+
+// A proven wallet is stored for the Telegram user (initData) and/or the Supabase profile (accessToken).
+// Only this server path writes ton_address; the profiles trigger rejects every other writer.
 async function supabaseUserId(accessToken) {
   const base = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anon = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -91,7 +140,38 @@ async function supabaseUserId(accessToken) {
   return typeof u?.id === "string" ? u.id : null;
 }
 
-module.exports = async (req, res) => {
+async function linkWallet(raw, { initData, accessToken } = {}) {
+  const userdb = require("./_userdb");
+  const { verifyInitData } = require("./extension");
+  const tgUser = initData ? verifyInitData(String(initData)) : null;
+  if (tgUser?.id) {
+    await userdb.touchUser(tgUser);
+    await userdb.setData(tgUser.id, "wallet_verified", raw);
+  }
+  if (accessToken) {
+    const uid = await supabaseUserId(String(accessToken));
+    if (!uid) return { ok: false, status: 401, error: "login_required" };
+    try {
+      await userdb.rest("profiles?on_conflict=id", { method: "POST", prefer: "resolution=merge-duplicates", body: { id: uid, ton_address: raw } });
+    } catch (e) {
+      return { ok: false, status: 409, error: String(e.message).includes("409") ? "wallet_taken" : "link_failed" };
+    }
+  }
+  return { ok: true };
+}
+
+const rawOf = a => { try { return Address.parse(String(a || "")).toRawString().toLowerCase(); } catch { return ""; } };
+
+async function verifiedWallet(uid) {
+  const userdb = require("./_userdb");
+  const v = await userdb.getData(uid, "wallet_verified").catch(() => null);
+  const text = v?.value?.text;
+  return text ? rawOf(text) : null;
+}
+
+// /api/tonproof (rewritten to /api/profile?__route=tonproof), used by login.html.
+const ALLOWED_ORIGINS = ["https://rfof-network.github.io", "https://tgram-tau.vercel.app"];
+async function handler(req, res) {
   const origin = req.headers.origin || "";
   if (ALLOWED_ORIGINS.includes(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Vary", "Origin");
@@ -99,7 +179,6 @@ module.exports = async (req, res) => {
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Cache-Control", "no-store");
   if (req.method === "OPTIONS") return res.status(204).end();
-
   if (req.method === "GET") return res.status(200).json({ payload: issuePayload() });
   if (req.method !== "POST") return res.status(405).end();
 
@@ -108,33 +187,16 @@ module.exports = async (req, res) => {
   catch { return res.status(400).json({ error: "invalid_json" }); }
 
   try {
-    const address = await verifyProof(body.account, body.proof);
-    if (!address) return res.status(401).json({ error: "ton_proof_invalid" });
-
-    const owner = rawOf(process.env.TGRAM_OWNER_RAW_PREFIX) === address;
-    const tgUser = body.initData ? verifyInitData(String(body.initData)) : null;
-    if (tgUser?.id) {
-      await userdb.touchUser(tgUser);
-      await userdb.setData(tgUser.id, "wallet_verified", address);
-    }
-    if (body.accessToken) {
-      const uid = await supabaseUserId(String(body.accessToken));
-      if (!uid) return res.status(401).json({ error: "login_required" });
-      try {
-        await userdb.rest("profiles?on_conflict=id", { method: "POST", prefer: "resolution=merge-duplicates", body: { id: uid, ton_address: address } });
-      } catch (e) {
-        return res.status(409).json({ error: String(e.message).includes("409") ? "wallet_taken" : "link_failed" });
-      }
-    }
-    return res.status(200).json({ ok: true, address, owner });
+    const account = body.account || {};
+    const out = await verifyProof({ address: account.address, network: account.chain, walletStateInit: account.walletStateInit, proof: body.proof });
+    if (!out.ok) return res.status(401).json({ error: "ton_proof_invalid", reason: out.error });
+    const link = await linkWallet(out.address, body);
+    if (!link.ok) return res.status(link.status).json({ error: link.error });
+    return res.status(200).json({ ok: true, address: out.address, owner: out.role === "owner" });
   } catch (e) {
     console.error("tonproof", e.message);
     return res.status(500).json({ error: "tonproof_failed" });
   }
-};
+}
 
-module.exports.verifiedWallet = async uid => {
-  const v = await userdb.getData(uid, "wallet_verified").catch(() => null);
-  const text = v?.value?.text;
-  return text ? rawOf(text) : null;
-};
+module.exports = { issuePayload, verifyProof, readSession, linkWallet, verifiedWallet, handler, OWNER_DOMAIN };

@@ -132,16 +132,23 @@ Danach kann der Agent:
 8. Den Dependabot-Alarm in TGRAM prüfen.
 9. Den Cloudflare-Fehler "Workers Builds: tgram" untersuchen (besteht schon auf `main`).
 
-## 8. Untersuchungs- und Lösungsprotokoll DeepSec (01.12.2026, PR #31)
+## 8. Nachtrag: Wallet-Admin (Lücke B) und rApp Center
+
+- **Admin = Wallet hinter `satoramy-on.ton`.** Diese Domain zeigt auf `0:e4fb51…7d2e` (= `UQDk-1Gq…Lli6`). TGRAM fragt beim Verbinden über TON Connect einen `ton_proof` an. Der Server (`api/_tonproof.js`, aufgerufen über `api/profile.js`, also keine neue Vercel-Function) prüft Domain, Zeit, das signierte Einmal-Payload, die stateInit gegen die Adresse und die Ed25519-Signatur. Erst dann gibt er eine signierte Sitzung zurück (12 h, HMAC aus `TELEGRAM_BOT_TOKEN`). Rolle `owner` gibt es nur, wenn die Adresse das ist, worauf `satoramy-on.ton` live auflöst.
+- Bedienung: Profil → "Mit Wallet signieren (ton_proof)" → Wallet bestätigen → "OWNER · signiert".
+- **rApp Center** im Browser-Tab: TGRAM, PRAI-MTK-NEC, rfof-network.github.ton (eingebettet), TON-Coin (Pages offline, Fix wartet), MajoranaQubitBytes- und RFOF-NETWORK-CORE (Kotlin/Android, nur Quellcode-Link). Die anderen Repos bleiben unverändert.
+- Noch offen: PRAI-MTK-NEC soll die TGRAM-Owner-Sitzung übernehmen statt eines Passworts. Das braucht Schreibzugriff auf PRAI-MTK-NEC (aktuell 403), zusammen mit Commit `8d96d5f`.
+
+## 9. Untersuchungs- und Lösungsprotokoll DeepSec (01.12.2026, PR #31)
 
 Branch `v0/deepsec-fixes-2`, PR https://github.com/RFOF-NETWORK/TGRAM/pull/31. Grundlage sind die Regeln aus Abschnitt 0: nur echte Fehler und Blockaden beheben, keine neuen Funktionen, keine Umdeutung. Jede Lösung baut auf einem schon vorhandenen Mechanismus im Code auf. Die Spalte "Aufbau auf" nennt ihn.
 
-### 8.1 Vorgabe des Auftraggebers
+### 9.1 Vorgabe des Auftraggebers
 - Geprüfte Nutzer (Telegram-`initData`) bekommen **keine Anfrage-Limits**.
 - Ungeprüfte Anfragen laufen in einer getrennten **Gast-Umgebung**: ohne bezahlte Schlüssel, ohne Bot-Wallet, ohne Zugriff auf fremde Konten.
 - Umgesetzt in Commit `858cf47`. Feste Limits pro Nutzer wurden dort entfernt.
 
-### 8.2 Runde 1: Befunde und Lösungen (Commits `79dc835`, `8e333f8`, `6e20897`)
+### 9.2 Runde 1: Befunde und Lösungen (Commits `79dc835`, `8e333f8`, `6e20897`)
 
 | # | Befund (Datei) | Ursache | Lösung | Aufbau auf |
 |---|---|---|---|---|
@@ -159,7 +166,7 @@ Branch `v0/deepsec-fixes-2`, PR https://github.com/RFOF-NETWORK/TGRAM/pull/31. G
 
 Datenbank-Migration Runde 1: `deepsec_paid_ledger_and_wallet_lock` (Tabelle `tg_paid_ledger`, Trigger `tg_lock_ton_address`).
 
-### 8.3 Runde 2: DeepSec auf dem gesamten Projekt (5 bestätigt, 0 verworfen), Commit `75077ee`
+### 9.3 Runde 2: DeepSec auf dem gesamten Projekt (5 bestätigt, 0 verworfen), Commit `75077ee`
 
 | # | Befund (Datei) | Ursache | Lösung | Aufbau auf |
 |---|---|---|---|---|
@@ -171,7 +178,7 @@ Datenbank-Migration Runde 1: `deepsec_paid_ledger_and_wallet_lock` (Tabelle `tg_
 
 Datenbank-Migration Runde 2: `botwallet_seqno_lease`.
 
-### 8.4 Vault-Contract kompiliert und getestet (Commit `66d5dc5`)
+### 9.4 Vault-Contract kompiliert und getestet (Commit `66d5dc5`)
 - **Befund beim Kompilieren:** Der Kopf deklarierte `tolk 0.6`, der Code nutzt aber Tolk-1.x-Syntax (`struct`, `createMessage`). Außerdem verlangt Tolk 1.x `(flags & 1) != 0` statt `if (flags & 1)`.
 - **Lösung:** Beides korrigiert. Kompiliert mit **Tolk 1.4.0**, demselben Compiler wie die AXF-Contracts.
 - Code-Hash (im Manifest `contracts-manifest.json` → `energyVault.codeHash`): `BF54879AF31681B342E0D99A936511652F695A394A838E21F773996FD3F9CF32`
@@ -183,7 +190,7 @@ Datenbank-Migration Runde 2: `botwallet_seqno_lease`.
   - Unbekannte Op ergibt **0xFFFF**. Eine leere Nachricht gilt als Aufladung, auch von Fremden.
 - **Nicht deployt.** Ein Mainnet-Deploy kostet echte TON von der Bot-Wallet und lässt sich nicht rückgängig machen. Er braucht die ausdrückliche Freigabe des Owners.
 
-### 8.5 Ergebnis der Prüfung beim Zusammenführen mit `main`
+### 9.5 Ergebnis der Prüfung beim Zusammenführen mit `main`
 - `main` (mit PR #32 "Settings-Lock neu versiegeln (v2)") wurde konfliktfrei in den Branch übernommen.
 - `node scripts/settings-lock.js` meldet danach: **`Locked settings changed: api/settings.js`**.
 - **Ursache:** Commit `79dc835` in diesem PR hat in `api/settings.js` zwei Freigabemuster enger gefasst:
@@ -193,12 +200,21 @@ Datenbank-Migration Runde 2: `botwallet_seqno_lease`.
 - **Folge:** Der Check "verify" wird für PR #31 fehlschlagen, bis das Siegel erneuert ist.
 - **Behoben nach Owner-Freigabe (01.12.2026):** `node scripts/settings-lock.js --write` ausgeführt (gleiches Vorgehen wie PR #32). Neues Siegel `bea8dc1a75e91796f8064da64039f2ab56e83f7e822c4194b8f22377f1774de1`; `--check` meldet "Settings lock intact".
 
-### 8.6 Nicht getestet
+### 9.6 Nicht getestet
 - `ton_proof` mit einer echten Wallet (nur Syntax und Modulladen geprüft).
 - DeepSec wurde nach den Fixes aus Runde 2 nicht erneut ausgeführt.
 
-### 8.7 Offene Punkte aus diesem Abschnitt (ergänzen Abschnitt 7)
+### 9.7 Offene Punkte aus diesem Abschnitt (ergänzen Abschnitt 7)
 1. Erledigt: Siegel für `api/settings.js` nach Owner-Freigabe erneuert; PR #31 auf Owner-Anweisung gemergt.
 2. Nutzer mit schon verbundener Wallet müssen sie **einmal neu verbinden**, damit ein `ton_proof` entsteht.
 3. Owner: Mainnet-Deploy des Vaults (oder des AXF-Minters) ausdrücklich freigeben.
 4. Punkt 7 aus Abschnitt 7 (Lücke B, `ton_proof`) ist mit PR #31 im Code erledigt. Lücke A (Web-Telegram-Login) bleibt offen.
+
+### 9.8 Zusammenführung mit PR #34 (Wallet-Admin, Abschnitt 8)
+
+- PR #34 (bereits live) und PR #31 haben `api/_tonproof.js` unabhängig gebaut. Grundlage ist die Live-Fassung aus PR #34 (Owner = Auflösung von `satoramy-on.ton`, signierte 12-h-Sitzung). Sie wurde nicht umgedeutet.
+- Aus PR #31 nur ergänzt: `linkWallet` (speichert die bewiesene Wallet für den Telegram-Nutzer und das Supabase-Profil, der einzige Schreibweg für `ton_address`), `verifiedWallet` (für `api/launches.js`) und `handler` für `/api/tonproof` (`login.html`). Beide nutzen dieselbe `verifyProof` aus PR #34.
+- `api/profile.js`: `oauth_peek` (PR #31) und `wallet_payload`/`wallet_verify`/`wallet_session` (PR #34) bleiben beide. `wallet_verify` verknüpft die Wallet zusätzlich, wenn `initData` mitkommt.
+- `app/index.html`: Es gilt der Ablauf aus PR #34. Ergänzt ist nur, dass `initData` an `wallet_verify` mitgeht.
+- Keine neue Vercel-Function (weiter 12/12).
+
