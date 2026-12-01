@@ -109,6 +109,14 @@ Lücke A und B lassen sich auf dem vorhandenen Nonce-Mechanismus aus `api/profil
 - AXF ist ein Jetton (TEP-74) und auf dem DEX handelbar, sobald es einen Pool gibt. MTK in PRAI-MTK-NEC ist nur eine Zahl im localStorage und nicht on-chain. Damit "MTK über AXF" handelbar wird, braucht es eine Server-Buchung oder einen Mint-/Bridge-Vertrag.
 - Ein "Letztes Update vor X Sekunden" entsteht nur durch echte, gemergte Commits. Leere Commits nur für das Datum wurden bewusst nicht gemacht.
 
+## 6a. Nachtrag (01.12.2026, nach #28–#30)
+
+- Gemergt wurden PR #28, #29 und #30. **PR #27 ist noch offen.**
+- `main` wurde konfliktfrei in den PR-Branch übernommen (Commit `bb46341`). Damit ist der Vercel-Check des PRs grün, denn auf dem alten Stand gab es 13 statt 12 Functions.
+- Im Browser geprüft: Der Umschalter zu PRAI-MTK-NEC funktioniert, und "MAJOR im DEX" ruft `showTab('dex')` auf.
+- **"verify" schlägt fehl, auch auf `main` (`12e9d0f`).** Grund: PR #29 hat das gesperrte `api/settings.js` geändert, ohne `security/settings.lock.json` neu zu versiegeln. Die Behebung (`node scripts/settings-lock.js --write`) ist laut Skript nur in einer vom Owner freigegebenen Änderung erlaubt. Deshalb wurde sie **nicht** automatisch ausgeführt.
+- Offen: PR #31 "Fix remaining DeepSec findings".
+
 ## 7. Offene Punkte (in dieser Reihenfolge)
 
 Der Nutzer muss:
