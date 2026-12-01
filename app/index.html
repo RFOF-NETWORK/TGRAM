@@ -517,6 +517,48 @@
 
   <!-- ================= MINING ================= -->
   <section id="view-mining" data-view class="hidden" aria-label="Mining">
+    <div class="card" id="mining-hub">
+      <h3>Mining-Schaltzentrale</h3>
+      <p class="muted" style="margin-top:0;">Drei Wege: eigenes Gerät/Rig, gemietete Leistung oder beides gleichzeitig. Das Rig minet selbst über Stratum direkt beim Pool, die Auszahlung geht an deine Adresse. TGRAM erzeugt die Konfiguration und misst die Laufzeit zwischen Start und Ende.</p>
+      <div class="switch" role="group" aria-label="Mining-Option">
+        <button type="button" data-mh-mode="own" aria-pressed="true">Eigenes Rig</button>
+        <button type="button" data-mh-mode="rent" aria-pressed="false">Leistung mieten</button>
+        <button type="button" data-mh-mode="both" aria-pressed="false">Beides</button>
+      </div>
+      <label class="muted" for="mh-coin" style="display:block;margin-top:0.6rem;">Coin</label>
+      <select id="mh-coin">
+        <option value="BTC">BTC · SHA-256 (Proof of Work)</option>
+        <option value="TON">TON · Liquidity Mining über STON.fi-Farms</option>
+        <option value="ETH">ETH · seit 09/2022 Proof of Stake</option>
+      </select>
+      <div id="mh-btc">
+        <label class="muted" for="mh-pool" style="display:block;margin-top:0.6rem;">Pool</label>
+        <select id="mh-pool">
+          <option value="stratum+tcp://btc.viabtc.io:3333|https://www.viabtc.com">ViaBTC</option>
+          <option value="stratum+tcp://btc.f2pool.com:1314|https://www.f2pool.com">F2Pool</option>
+          <option value="stratum+tcp://stratum.braiins.com:3333|https://braiins.com/pool">Braiins Pool</option>
+        </select>
+        <label class="muted" for="mh-user" style="display:block;margin-top:0.6rem;">Pool-Benutzername (Konto beim Pool)</label>
+        <input id="mh-user" type="text" autocomplete="off" placeholder="z. B. satoramy" />
+        <div data-mh-part="own">
+          <p class="muted" style="margin:0.6rem 0 0.2rem;">Stratum-Konfiguration für dein Rig (ASIC-Weboberfläche, cgminer oder bfgminer):</p>
+          <pre id="mh-config" class="muted" style="white-space:pre-wrap;word-break:break-all;margin:0;"></pre>
+          <button class="btn btn-ghost" type="button" id="mh-copy">Konfiguration kopieren</button>
+        </div>
+        <div data-mh-part="rent" class="hidden">
+          <label class="muted" for="mh-hours" style="display:block;margin-top:0.6rem;">Mietdauer</label>
+          <select id="mh-hours"><option value="3">3 Stunden</option><option value="6">6 Stunden</option><option value="24" selected>24 Stunden</option><option value="72">3 Tage</option></select>
+          <p class="muted" style="margin:0.4rem 0;">Die Miete läuft beim Anbieter MiningRigRentals. Als Ziel trägst du dort die Pool-URL und den Worker von oben ein. Bezahlt wird beim Anbieter.</p>
+        </div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.6rem;">
+          <button class="btn" type="button" id="mh-start">Start</button>
+          <button class="btn btn-ghost" type="button" id="mh-stop" disabled>Ende</button>
+          <a class="chip" id="mh-pool-link" href="https://www.viabtc.com" target="_blank" rel="noopener noreferrer">Pool-Dashboard</a>
+        </div>
+        <p class="muted" id="mh-status" aria-live="polite" style="margin:0.5rem 0 0;">Bereit.</p>
+      </div>
+      <p class="muted hidden" id="mh-note" style="margin:0.6rem 0 0;"></p>
+    </div>
     <div class="card">
       <h3>Liquidity Mining · STON.fi Farms</h3>
       <p class="muted" style="margin-top:0;">Live von STON.fi: aktive Farms mit APY und gesperrter Liquidität. Liquidität bereitstellen, LP-Token in der Farm sperren, Rewards erhalten.</p>
@@ -526,6 +568,11 @@
       <h3>LP-Mining · deine LP-Token</h3>
       <p class="muted" style="margin-top:0;">Deine bereits erschaffenen LP-Token werden mit der passenden STON.fi-Farm verbunden. In der Farm gesperrte LP-Token erhalten Rewards nach der festen Ausschüttungsrate der Farm: mehr LP bedeutet einen größeren Anteil. Mehr Liquidität einzahlen füllt den Pool.</p>
       <div class="list" id="lp-mining" aria-live="polite"><p class="muted" style="margin:0;">Wallet verbinden, um deine LP-Token zu laden.</p></div>
+    </div>
+    <div class="card">
+      <h3>Laufende Farm-Positionen</h3>
+      <p class="muted" style="margin-top:0;">Ende entsperrt die LP-Token und zahlt die Rewards aus. Rewards holt nur die Rewards ab, die Position läuft weiter. Deine Wallet signiert jede Aktion.</p>
+      <div class="list" id="farm-positions" aria-live="polite"><p class="muted" style="margin:0;">Wallet verbinden, um laufende Farm-Positionen zu sehen.</p></div>
     </div>
     <div class="card">
       <h3>Jettons & LP-Anteile</h3>
@@ -1937,12 +1984,140 @@
         const status = farm
           ? `Farm aktiv · APY ${(Number(farm.apy) * 100).toFixed(1)} % · TVL ${usd(farm.locked_total_lp_usd)}`
           : 'Keine aktive Farm: LP verdient weiter Swap-Gebühren im Pool';
-        const action = farm
-          ? `<a href="https://app.ston.fi/pools/${pool}" target="_blank" rel="noopener noreferrer" style="color:var(--primary)">LP in Farm sperren</a>`
-          : `<a href="https://app.ston.fi/pools/${pool}" target="_blank" rel="noopener noreferrer" style="color:var(--primary)">Pool öffnen</a>`;
+        const action = farm && farm.version === 'v3'
+          ? `<button class="chip" type="button" data-farm-stake="${esc(s)}">Start: LP sperren</button>`
+          : `<a href="https://app.ston.fi/pools/${pool}" target="_blank" rel="noopener noreferrer" style="color:var(--primary)">${farm ? 'LP in Farm sperren' : 'Pool öffnen'}</a>`;
         return `<div class="list-row"><span class="tk-name">${tokenLogo(t.img)}<span><strong>${esc(t.name)}</strong> · ${esc(formatAmount(t.balance))}<br><span class="muted">${status}</span></span></span><span style="text-align:right">${action}</span></div>`;
       }).join('');
+      loadFarmPositions();
     }
+
+    // STON.fi farm v3 via the official SDK: Start = stake LP into the farm minter, Ende = unstake (returns LP and pays rewards), Rewards = claim only.
+    let farmSdk = null;
+    async function farmKit() {
+      if (farmSdk) return farmSdk;
+      const [{ FARM }, { TonClient }] = await Promise.all([
+        import('https://esm.sh/@ston-fi/sdk@2.7.0'),
+        import('https://esm.sh/@ton/ton@15'),
+      ]);
+      const endpoint = network === 'testnet' ? 'https://testnet.toncenter.com/api/v2/jsonRPC' : 'https://toncenter.com/api/v2/jsonRPC';
+      farmSdk = { FARM, client: new TonClient({ endpoint }), net: network };
+      return farmSdk;
+    }
+    async function sendFarmTx(p) {
+      return guardedSend({
+        validUntil: Math.floor(Date.now() / 1000) + 300,
+        messages: [{ address: p.to.toString(), amount: p.value.toString(), payload: p.body ? p.body.toBoc().toString('base64') : undefined }],
+      });
+    }
+    async function farmStake(sym) {
+      const t = jettons[sym];
+      const farm = t && activeFarms.find(f => rawAddr(f.pool_address) === rawAddr(t.master));
+      if (!farm) return alert('Keine aktive Farm für ' + sym + '.');
+      const amt = Number(prompt(`Wie viele ${t.name} sperren? (verfügbar ${formatAmount(t.balance)})`, String(t.balance)));
+      if (!(amt > 0) || amt > t.balance) return;
+      if (farmSdk && farmSdk.net !== network) farmSdk = null;
+      const { FARM, client } = await farmKit();
+      const minter = client.open(FARM.v3.NftMinter.create(farm.minter_address));
+      const p = await minter.getStakeTxParams({
+        userWalletAddress: userAddress,
+        jettonAddress: t.master,
+        jettonAmount: BigInt(Math.floor(amt * 10 ** t.decimals)),
+        poolCount: (farm.rewards || []).length || 1,
+      });
+      await sendFarmTx(p);
+      setTimeout(loadFarmPositions, 20000);
+    }
+    async function farmItemAction(nft, kind, poolCount) {
+      if (farmSdk && farmSdk.net !== network) farmSdk = null;
+      const { FARM, client } = await farmKit();
+      const item = client.open(FARM.v3.NftItem.create(nft));
+      const p = kind === 'unstake'
+        ? await item.getUnstakeTxParams({ poolCount })
+        : await item.getClaimRewardsTxParams({ poolCount });
+      await sendFarmTx(p);
+      setTimeout(loadFarmPositions, 20000);
+    }
+    async function loadFarmPositions() {
+      const box = document.getElementById('farm-positions');
+      if (!box) return;
+      if (!userAddress) { box.innerHTML = '<p class="muted" style="margin:0;">Wallet verbinden, um laufende Farm-Positionen zu sehen.</p>'; return; }
+      try {
+        const d = await (await fetch(`https://api.ston.fi/v1/wallets/${encodeURIComponent(userAddress)}/farms`)).json();
+        const rows = [];
+        for (const f of d.farm_list || []) for (const n of f.nft_infos || []) {
+          const addr = n.address || n.nft_address;
+          if (!addr) continue;
+          const name = (f.meta?.name || 'Farm').replace(/ Farm NFT collection$/i, '');
+          const pc = (f.rewards || []).length || 1;
+          const btns = f.version === 'v3'
+            ? `<button class="chip" type="button" data-farm-claim="${esc(addr)}" data-pc="${pc}">Rewards</button> <button class="chip" type="button" data-farm-unstake="${esc(addr)}" data-pc="${pc}">Ende</button>`
+            : `<a href="https://app.ston.fi/pools/${encodeURIComponent(f.pool_address)}" target="_blank" rel="noopener noreferrer" style="color:var(--primary)">Bei STON.fi</a>`;
+          rows.push(`<div class="list-row"><span><strong>${esc(name)}</strong><br><span class="muted">${esc(f.status)} · APY ${(Number(f.apy) * 100).toFixed(1)} %</span></span><span style="text-align:right">${btns}</span></div>`);
+        }
+        box.innerHTML = rows.join('') || '<p class="muted" style="margin:0;">Keine laufenden Farm-Positionen.</p>';
+      } catch (e) { box.innerHTML = '<p class="muted" style="margin:0;">Farm-Positionen gerade nicht abrufbar.</p>'; }
+    }
+    document.addEventListener('click', async e => {
+      const b = e.target.closest('[data-farm-stake],[data-farm-unstake],[data-farm-claim]');
+      if (!b) return;
+      if (!tc || !tc.connected) return alert('Wallet über TON Connect verbinden.');
+      b.disabled = true;
+      try {
+        if (b.dataset.farmStake) await farmStake(b.dataset.farmStake);
+        else await farmItemAction(b.dataset.farmUnstake || b.dataset.farmClaim, b.dataset.farmUnstake ? 'unstake' : 'claim', Number(b.dataset.pc) || 1);
+      } catch (err) { alert('Farm-Transaktion abgebrochen: ' + (err.message || err)); }
+      finally { b.disabled = false; }
+    });
+
+    // Mining control centre: own rig, rented hashrate, or both. The rig itself mines via Stratum; TGRAM builds the config and times Start/Ende.
+    (() => {
+      const $ = id => document.getElementById(id);
+      let mode = 'own', startedAt = 0, tick = 0;
+      const fmtDur = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')} min ${String(s % 60).padStart(2, '0')} s`; };
+      function render() {
+        if (!$('mining-hub')) return;
+        document.querySelectorAll('[data-mh-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mhMode === mode)));
+        const coin = $('mh-coin').value;
+        const btc = coin === 'BTC';
+        $('mh-btc').classList.toggle('hidden', !btc);
+        $('mh-note').classList.toggle('hidden', btc);
+        $('mh-note').textContent = coin === 'TON'
+          ? 'TON hat kein Proof-of-Work-Mining mehr. Gemint wird hier über die STON.fi-Farms unten: Start sperrt LP-Token, Ende entsperrt sie und zahlt die Rewards aus.'
+          : 'ETH lässt sich seit dem Merge im September 2022 nicht mehr minen. Ein Rig mit ETH-Algorithmus kann stattdessen gemietet werden oder BTC/TON nutzen.';
+        document.querySelector('[data-mh-part="own"]').classList.toggle('hidden', mode === 'rent');
+        document.querySelector('[data-mh-part="rent"]').classList.toggle('hidden', mode === 'own');
+        const [url, dash] = $('mh-pool').value.split('|');
+        const user = ($('mh-user').value.trim() || 'POOL-BENUTZER').replace(/[^\w.-]/g, '');
+        $('mh-config').textContent = `URL:      ${url}\nWorker:   ${user}.tgram\nPasswort: x`;
+        $('mh-pool-link').href = dash;
+      }
+      document.addEventListener('click', e => {
+        const m = e.target.closest('[data-mh-mode]');
+        if (m) { mode = m.dataset.mhMode; render(); }
+      });
+      document.addEventListener('change', e => { if (['mh-coin', 'mh-pool', 'mh-hours'].includes(e.target.id)) render(); });
+      document.addEventListener('input', e => { if (e.target.id === 'mh-user') render(); });
+      document.addEventListener('DOMContentLoaded', () => {
+        if (!$('mining-hub')) return;
+        render();
+        $('mh-copy').onclick = () => navigator.clipboard.writeText($('mh-config').textContent).then(() => { $('mh-status').textContent = 'Konfiguration kopiert.'; });
+        $('mh-start').onclick = () => {
+          if (!$('mh-user').value.trim()) { $('mh-status').textContent = 'Bitte zuerst deinen Pool-Benutzernamen eintragen.'; return; }
+          startedAt = Date.now();
+          if (mode !== 'own') window.open(`https://www.miningrigrentals.com/rigs/sha256?hours=${encodeURIComponent($('mh-hours').value)}`, '_blank', 'noopener');
+          $('mh-start').disabled = true; $('mh-stop').disabled = false;
+          const label = { own: 'Eigenes Rig', rent: 'Gemietete Leistung', both: 'Rig + Miete' }[mode];
+          clearInterval(tick);
+          tick = setInterval(() => { $('mh-status').textContent = `${label} läuft seit ${fmtDur(Date.now() - startedAt)}. Hashrate und Auszahlung siehst du im Pool-Dashboard.`; }, 1000);
+        };
+        $('mh-stop').onclick = () => {
+          clearInterval(tick);
+          $('mh-status').textContent = `Beendet nach ${fmtDur(Date.now() - startedAt)}. Stoppe jetzt auch das Rig bzw. die Miete beim Anbieter.`;
+          $('mh-start').disabled = false; $('mh-stop').disabled = true;
+        };
+      });
+    })();
 
     function setNetwork(n) {
       network = n;
