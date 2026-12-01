@@ -3,7 +3,7 @@ const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET
 const ADMIN_TG_ID = String(process.env.TGRAM_ADMIN_TG_ID || "").trim();
 const KEY_RE = /^[a-z0-9_-]{1,64}$/;
 // Keys owned by the profile/OAuth/wallet flows; user commands must never write them directly.
-const RESERVED_KEY_RE = /^(?:linked_accounts|profile_public|identities|oauth_.*|wallet_.*|tonproof_.*)$/;
+const RESERVED_KEY_RE = /^(?:linked_accounts|profile_public|identities|oauth_.*|wallet_.*|tonproof_.*|weblogin_.*)$/;
 const isReservedKey = key => RESERVED_KEY_RE.test(String(key || ""));
 
 async function rest(path, { method = "GET", body, prefer } = {}) {

@@ -705,7 +705,7 @@
     <div class="card">
       <h3>Fähigkeiten dieses Profils</h3>
       <p class="muted">Gleiche Befehle in Plattform und Bot. Minting bleibt dem Besitzer vorbehalten.</p>
-      <ul class="cap-list" id="settings-caps"><li class="muted">Öffne die Mini App in Telegram, um dein Profil zu laden.</li></ul>
+      <ul class="cap-list" id="settings-caps"><li class="muted">Melde dich an (in Telegram oder oben „Mit Telegram anmelden“), um dein Profil zu laden.</li></ul>
     </div>
 
     <div class="card">
@@ -872,6 +872,71 @@
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const short = a => a ? a.slice(0, 6) + "..." + a.slice(-4) : "";
 
+    // --- Session: Telegram initData inside the Mini App, otherwise the bot-confirmed browser session ---
+    const WEB_SESSION_KEY = "tgram_web_session";
+    const TG_BOT = "toncoing_bot";
+    function webSession() {
+      try {
+        const s = JSON.parse(localStorage.getItem(WEB_SESSION_KEY) || "null");
+        if (s && s.token && s.exp > Date.now()) return s;
+      } catch (e) {}
+      localStorage.removeItem(WEB_SESSION_KEY);
+      return null;
+    }
+    const inTelegram = () => Boolean(window.Telegram?.WebApp?.initData);
+    const tgInitData = () => window.Telegram?.WebApp?.initData || webSession()?.token || "";
+    const tgUser = () => window.Telegram?.WebApp?.initDataUnsafe?.user || webSession()?.user || null;
+
+    let webLoginRun = null;
+    function webLogin() {
+      if (webLoginRun) return webLoginRun;
+      const secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, "0")).join("");
+      webLoginRun = (async () => {
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
+        const code = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+        const link = `https://t.me/${TG_BOT}?start=web_${code}`;
+        document.getElementById("tg-status").innerHTML = `Bestätige den Login im Bot. Vergleichscode: <strong class="ok">${code.slice(0, 6).toUpperCase()}</strong> <a class="chip" href="${link}" target="_blank" rel="noopener noreferrer">Bot öffnen</a>`;
+        for (let i = 0; i < 60; i++) {
+          await new Promise(r => setTimeout(r, 3000));
+          let d = {};
+          try {
+            const r = await fetch(PROFILE_API, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "web_login_poll", secret }) });
+            d = await r.json().catch(() => ({}));
+          } catch (e) { continue; }
+          if (d.ok) {
+            localStorage.setItem(WEB_SESSION_KEY, JSON.stringify({ token: d.token, user: d.user, exp: d.exp }));
+            applySessionUser();
+            if (d.wallet && !userAddress) {
+              localStorage.setItem("tgram_owner_wallet", d.wallet);
+              applyConnectedState(d.wallet);
+            }
+            return true;
+          }
+          if (d.error) break;
+        }
+        renderLoginPrompt("Login nicht bestätigt oder abgelaufen.");
+        return false;
+      })().finally(() => { webLoginRun = null; });
+      return webLoginRun;
+    }
+    function renderLoginPrompt(note) {
+      document.getElementById("tg-status").innerHTML = (note ? esc(note) + " " : "") +
+        'Telegram: <button class="chip" type="button" onclick="webLogin()">Mit Telegram anmelden</button> ' +
+        '<button class="chip" type="button" onclick="startWalletProof()">Mit Wallet-Sitzung fortsetzen</button>';
+    }
+    function applySessionUser() {
+      const u = tgUser();
+      if (!u) return renderLoginPrompt();
+      tgUserId = String(u.id);
+      const isAdmin = (u.username || "").toLowerCase() === "satoramy";
+      const via = inTelegram() ? "" : " · Browser-Sitzung";
+      document.getElementById("tg-status").innerHTML = `Telegram: <span class="ok">@${esc(u.username || u.id)}</span> (${isAdmin ? "MASTER / ADMIN" : "USER"})${via}`;
+      document.getElementById("profile-tg").textContent = "@" + (u.username || u.id);
+      document.getElementById("profile-role").textContent = isAdmin ? "MASTER / ADMIN" : "USER";
+      refreshCredits();
+      renderAvatar();
+    }
+
     // --- V4.1 Navigation ---
     const VIEWS = ['home', 'dex', 'tc', 'launchpad', 'staking', 'mining', 'browser', 'docs', 'verlauf', 'profil', 'stars'];
     const EXT_API = TGRAM_API.replace(/\/copilot$/, '/extension');
@@ -946,8 +1011,8 @@
     }
 
     async function extensionCall(payload) {
-      const initData = window.Telegram?.WebApp?.initData || '';
-      if (!initData) throw new Error('Nur in Telegram verfügbar: öffne die Mini App über @toncoing_bot.');
+      const initData = tgInitData() || '';
+      if (!initData) throw new Error('Bitte zuerst anmelden: in Telegram öffnen oder oben „Mit Telegram anmelden“.');
       const r = await fetch(EXT_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData, ...payload }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error === 'name_and_persona_required' ? 'Name (min. 2) und Persona (min. 10 Zeichen) nötig.' : 'Fehler: ' + (d.error || r.status));
@@ -955,7 +1020,7 @@
     }
     async function loadExtension() {
       const out = document.getElementById('ext-result');
-      if (!window.Telegram?.WebApp?.initData) { out.textContent = 'Öffne die Mini App in Telegram, um deine KI-Extension zu speichern.'; return; }
+      if (!tgInitData()) { out.textContent = 'Melde dich an (in Telegram oder oben „Mit Telegram anmelden“), um deine KI-Extension zu speichern.'; return; }
       try {
         const ext = await extensionCall({ action: 'get' });
         if (ext) {
@@ -981,8 +1046,8 @@
     let settingsLoaded = false;
 
     async function settingsCall(payload) {
-      const initData = window.Telegram?.WebApp?.initData || '';
-      if (!initData) throw new Error('Nur in Telegram verfügbar: öffne die Mini App über @toncoing_bot.');
+      const initData = tgInitData() || '';
+      if (!initData) throw new Error('Bitte zuerst anmelden: in Telegram öffnen oder oben „Mit Telegram anmelden“.');
       const r = await fetch(SETTINGS_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData, ...payload }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error === 'github_client_id_missing' ? 'GitHub-Login ist noch nicht eingerichtet (gültige Client-ID fehlt).' : 'Fehler: ' + (d.error || r.status));
@@ -1021,7 +1086,7 @@
     async function loadSettings(force) {
       if (settingsLoaded && !force) return;
       const caps = document.getElementById('settings-caps');
-      if (!window.Telegram?.WebApp?.initData) return;
+      if (!tgInitData()) return;
       try {
         const d = await settingsCall({ action: 'overview' });
         settingsLoaded = true;
@@ -1087,8 +1152,8 @@
     let linksLoaded = false;
 
     async function profileCall(payload) {
-      const initData = window.Telegram?.WebApp?.initData || '';
-      if (!initData) throw new Error('Nur in Telegram verfügbar: öffne die Mini App über @toncoing_bot.');
+      const initData = tgInitData() || '';
+      if (!initData) throw new Error('Bitte zuerst anmelden: in Telegram öffnen oder oben „Mit Telegram anmelden“.');
       const r = await fetch(PROFILE_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData, ...payload }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(PROFILE_ERRORS[d.error] || 'Fehler: ' + (d.error || r.status));
@@ -1119,7 +1184,7 @@
     }
     async function loadLinks(force) {
       if (linksLoaded && !force) return;
-      if (!window.Telegram?.WebApp?.initData) return;
+      if (!tgInitData()) return;
       try { renderLinks(await profileCall({ action: 'links' })); linksLoaded = true; }
       catch (e) { document.getElementById('link-status').textContent = e.message; }
     }
@@ -1131,7 +1196,7 @@
     }
     async function oauthConnect(provider) {
       const status = document.getElementById('oauth-status');
-      if (!window.Telegram?.WebApp?.initData) { status.textContent = 'Öffne die Mini App in Telegram, damit der Login an deinen TGRAM-Account gebunden wird.'; return; }
+      if (!tgInitData()) { status.textContent = 'Melde dich zuerst an (in Telegram oder oben „Mit Telegram anmelden“), damit der Login an deinen TGRAM-Account gebunden wird.'; return; }
       status.textContent = 'Starte Login…';
       try {
         const d = await profileCall({ action: 'oauth_start', provider });
@@ -1161,6 +1226,10 @@
         if (q.get('oauth')) {
           const peek = await (await fetch(PROFILE_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'oauth_peek', nonce }) })).json();
           if (!peek.ok) throw new Error('Link ungültig oder abgelaufen.');
+          if (!tgInitData()) {
+            status.textContent = 'Bitte zuerst in diesem Browser mit Telegram anmelden (Bot-Bestätigung)…';
+            if (!(await webLogin())) throw new Error('Ohne Telegram-Anmeldung kann nichts verknüpft werden.');
+          }
           if (!confirm(`Diesen Login mit dem TGRAM-Account ${peek.account} verknüpfen? Nur bestätigen, wenn das dein eigener Account ist.`)) {
             history.replaceState(null, '', location.pathname);
             status.textContent = 'Verknüpfung abgebrochen.';
@@ -1181,10 +1250,11 @@
           const { data } = await sb.auth.getSession();
           const token = data?.session?.access_token;
           if (!token) throw new Error('Kein Login vom Anbieter erhalten.');
-          const r = await fetch(PROFILE_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'oauth_finish', nonce, accessToken: token }) });
+          const r = await fetch(PROFILE_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'oauth_finish', nonce, accessToken: token, initData: tgInitData() }) });
           const out = await r.json();
           await sb.auth.signOut({ scope: 'local' });
           history.replaceState(null, '', location.pathname);
+          if (out.error === 'wrong_account') throw new Error('Dieser Link gehört zu einem anderen TGRAM-Account. Nichts wurde verknüpft.');
           if (!out.ok) throw new Error('Verknüpfung fehlgeschlagen: ' + (out.error || r.status));
           status.textContent = `${out.provider} verbunden (${out.name || ''}). Du kannst zurück zu Telegram wechseln.`;
         }
@@ -1192,7 +1262,7 @@
     }
     window.addEventListener('load', () => { handleOAuthReturn(); });
     function renderAvatar() {
-      const u = window.Telegram?.WebApp?.initDataUnsafe?.user;
+      const u = tgUser();
       if (!u) return;
       const name = u.username ? '@' + u.username : (u.first_name || 'Profil');
       document.getElementById('profile-avatar-name').textContent = name;
@@ -1202,10 +1272,11 @@
     }
     async function loadMyProfile() {
       const body = document.getElementById('my-profile-body');
-      if (!window.Telegram?.WebApp?.initData) { body.innerHTML = '<p class="muted">Öffne die Mini App in Telegram, um dein Profil mit DB-Daten zu laden.</p>'; return; }
+      if (!tgInitData()) { body.innerHTML = '<p class="muted">Melde dich an (in Telegram oder oben „Mit Telegram anmelden“), um dein Profil mit DB-Daten zu laden.</p>'; return; }
       try {
         const d = await profileCall({ action: 'overview' });
         const o = d.overview;
+        if (d.wallet && !userAddress) applyConnectedState(d.wallet);
         const row = (k, v) => `<div class="token-balance"><span>${esc(k)}:</span><span>${esc(v)}</span></div>`;
         body.innerHTML =
           '<h4 class="set-group">Konto</h4>' +
@@ -1352,7 +1423,7 @@
       const s = creditSubject();
       if (!s) { el.textContent = "verbinden..."; return; }
       try {
-        const d = await (await fetch(TGRAM_API + "?subject=" + encodeURIComponent(s) + "&initData=" + encodeURIComponent(window.Telegram?.WebApp?.initData || ''))).json();
+        const d = await (await fetch(TGRAM_API + "?subject=" + encodeURIComponent(s) + "&initData=" + encodeURIComponent(tgInitData() || ''))).json();
         el.innerHTML = d.pay ? `${esc(d.available)} <a href="${esc(d.pay)}" style="color:var(--primary)">aufladen</a>` : esc(d.available);
       } catch (e) { el.textContent = "offline"; }
     }
@@ -1654,8 +1725,8 @@
 
     async function registerLaunch() {
       const out = document.getElementById('lr-result');
-      const initData = window.Telegram?.WebApp?.initData || '';
-      if (!initData) { out.textContent = 'Nur in Telegram: öffne die Mini App über @toncoing_bot.'; return; }
+      const initData = tgInitData() || '';
+      if (!initData) { out.textContent = 'Bitte zuerst anmelden: in Telegram öffnen oder oben „Mit Telegram anmelden“.'; return; }
       const v = id => document.getElementById(id).value.trim();
       out.textContent = 'Speichere …';
       try {
@@ -1689,9 +1760,9 @@
     let lastSignal = null;
     const PAPER_ERRORS = { insufficient_balance: 'Nicht genug Spielgeld.', too_many_open: 'Maximal 5 offene Positionen.', no_price: 'Kein Live-Kurs verfügbar.', bad_master: 'Für dieses Paar gibt es noch keinen On-Chain-Kurs.' };
     async function paperCall(payload) {
-      const initData = window.Telegram?.WebApp?.initData || '';
+      const initData = tgInitData() || '';
       const box = document.getElementById('paper-list');
-      if (!initData) { document.getElementById('paper-balance').textContent = 'Paper-Trading läuft nur in Telegram (@toncoing_bot).'; return; }
+      if (!initData) { document.getElementById('paper-balance').textContent = 'Paper-Trading: bitte zuerst anmelden (in Telegram oder oben „Mit Telegram anmelden“).'; return; }
       try {
         const j = await (await fetch(API_BASE + '/paper-trade', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ initData, ...payload }) })).json();
         if (!j.ok) throw new Error(PAPER_ERRORS[j.error] || j.error);
@@ -1713,8 +1784,8 @@
     }
     async function runAiTrader() {
       const out = document.getElementById('perp-signal');
-      const initData = window.Telegram?.WebApp?.initData || '';
-      if (!initData) { out.innerHTML = '<p class="muted" style="margin:0;">Der KI-Trader läuft nur in Telegram: öffne die Mini App über @toncoing_bot.</p>'; return false; }
+      const initData = tgInitData() || '';
+      if (!initData) { out.innerHTML = '<p class="muted" style="margin:0;">Der KI-Trader: bitte zuerst anmelden (in Telegram oder oben „Mit Telegram anmelden“).</p>'; return false; }
       if (lastCandles.length < 10) { out.innerHTML = `<p class="muted" style="margin:0;">Für ${esc(chartPair)} gibt es noch zu wenige Kerzen.</p>`; return false; }
       out.innerHTML = '<p class="muted" style="margin:0;">KI analysiert den Chart …</p>';
       try {
@@ -1943,9 +2014,13 @@
     async function verifyWalletProof(account, proof) {
       document.getElementById("profile-proof").textContent = "prüfe Signatur …";
       try {
-        const j = await walletApi({ action: 'wallet_verify', wallet: { address: account.address, network: account.chain, walletStateInit: account.walletStateInit, proof }, initData: (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || '' });
+        const j = await walletApi({ action: 'wallet_verify', wallet: { address: account.address, network: account.chain, walletStateInit: account.walletStateInit, proof }, initData: tgInitData() });
         if (!j.ok) throw new Error(j.error || 'proof_failed');
         localStorage.setItem("tgram_owner_session", j.session);
+        if (j.web && !inTelegram()) {
+          localStorage.setItem(WEB_SESSION_KEY, JSON.stringify({ token: j.web.token, user: j.web.user, exp: j.web.exp }));
+          applySessionUser();
+        }
         await checkOwnerSession();
       } catch (e) {
         document.getElementById("profile-proof").textContent = "Signatur abgelehnt (" + e.message + ")";
@@ -1963,6 +2038,7 @@
       if (!confirm("Wirklich global abmelden? Wallet- und Telegram-Sitzung werden beendet.")) return;
       localStorage.removeItem("tgram_owner_wallet");
       localStorage.removeItem("tgram_owner_session");
+      localStorage.removeItem(WEB_SESSION_KEY);
       try { if (tc && tc.connected) await tc.disconnect(); } catch (e) {}
       window.location.replace(window.location.pathname.replace(/app\/[^/]*$/, ''));
     }
@@ -2003,7 +2079,7 @@
         yes.hidden = true;
         let res;
         try {
-          const r = await fetch(API_BASE + '/preflight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: userAddress, messages: tx.messages, mode, initData: window.Telegram?.WebApp?.initData || '' }) });
+          const r = await fetch(API_BASE + '/preflight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: userAddress, messages: tx.messages, mode, initData: tgInitData() || '' }) });
           res = await r.json();
         } catch (e) {
           res = { ok: false, checks: [{ name: 'Simulation erreichbar', ok: false, detail: 'Keine Verbindung zur Prüfung. Zur Sicherheit blockiert.' }] };
@@ -2083,18 +2159,8 @@
       await loadScript(p + "unpkg.com/@tonconnect/ui@2.0.9/dist/tonconnect-ui.min.js");
 
       const tg = window.Telegram?.WebApp;
-      if (tg && tg.initDataUnsafe?.user) {
-        tg.ready(); tg.expand();
-        const u = tg.initDataUnsafe.user;
-        tgUserId = String(u.id);
-        refreshCredits();
-        const isAdmin = (u.username || "").toLowerCase() === "satoramy";
-        document.getElementById("tg-status").innerHTML = `Telegram: <span class="ok">@${esc(u.username || u.id)}</span> (${isAdmin ? "MASTER / ADMIN" : "USER"})`;
-        document.getElementById("profile-tg").textContent = "@" + (u.username || u.id);
-        document.getElementById("profile-role").textContent = isAdmin ? "MASTER / ADMIN" : "USER";
-      } else {
-        document.getElementById("tg-status").innerHTML = `Telegram: <span class="ok">Web & Mini-App Session</span>`;
-      }
+      if (inTelegram()) { tg.ready(); tg.expand(); }
+      applySessionUser();
 
       const savedWallet = localStorage.getItem("tgram_owner_wallet");
       if (savedWallet) applyConnectedState(savedWallet);
@@ -2242,7 +2308,7 @@
       loadMajor();
       const bal = document.getElementById('mts-balance'), list = document.getElementById('mts-list');
       try {
-        const r = await fetch(API_BASE + '/stars', { headers: { 'x-telegram-init-data': window.Telegram?.WebApp?.initData || '' } });
+        const r = await fetch(API_BASE + '/stars', { headers: { 'x-telegram-init-data': tgInitData() || '' } });
         const j = await r.json();
         if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
         bal.textContent = j.balance + ' Stars';
@@ -2457,7 +2523,7 @@
         const res = await fetch(TGRAM_API, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ kind: 'bot', command, arg, subject: creditSubject() || 'guest', initData: window.Telegram?.WebApp?.initData || '' }),
+          body: JSON.stringify({ kind: 'bot', command, arg, subject: creditSubject() || 'guest', initData: tgInitData() || '' }),
         });
         const d = await res.json();
         pending.innerHTML = renderMsg(d.text || d.error || 'Keine Antwort.');
@@ -2574,7 +2640,7 @@
         const res = await fetch(TGRAM_API, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ subject: creditSubject() || 'guest', prompt: (ctx + prompt).slice(0, 4000), kind: 'ai', initData: window.Telegram?.WebApp?.initData || '' }),
+          body: JSON.stringify({ subject: creditSubject() || 'guest', prompt: (ctx + prompt).slice(0, 4000), kind: 'ai', initData: tgInitData() || '' }),
         });
         const d = await res.json();
         const answer = d.answer || d.error || 'Keine Antwort.';
