@@ -11,6 +11,17 @@ const ADDRESS_RE = /^(?:[EUk0][Qf][A-Za-z0-9_-]{46}|-?\d:[0-9a-fA-F]{64})$/;
 const START_BALANCE_USD = 1000;
 const MAX_OPEN = 5;
 
+// The price source for each pair is fixed on the server; client-supplied masters are ignored.
+// NEC and BBC are read from TGRAM_PAPER_MASTERS ({"NEC":"EQ...","BBC":"EQ..."}) until their masters are final.
+const PAIR_MASTERS = (() => {
+  const map = { AXF: "EQCwv00qHXTQecB8A7q0NCKSAHH7WHz_7aQCiPjPrQkc28X3" };
+  try {
+    const extra = JSON.parse(process.env.TGRAM_PAPER_MASTERS || "{}");
+    for (const p of ["NEC", "BBC", "AXF"]) if (typeof extra[p] === "string" && ADDRESS_RE.test(extra[p])) map[p] = extra[p];
+  } catch {}
+  return map;
+})();
+
 async function priceUsd(pair, master) {
   if (pair === "TON") {
     const r = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd");
@@ -73,7 +84,7 @@ module.exports = async (req, res) => {
     if (action === "open") {
       const pair = String(body.pair || "").toUpperCase();
       if (!PAIRS.has(pair)) return res.status(400).json({ error: "unknown_pair" });
-      const master = pair === "TON" ? null : String(body.master || "");
+      const master = pair === "TON" ? null : PAIR_MASTERS[pair] || "";
       if (master !== null && !ADDRESS_RE.test(master)) return res.status(400).json({ error: "bad_master" });
       const side = String(body.side || "").toUpperCase();
       if (side !== "LONG" && side !== "SHORT") return res.status(400).json({ error: "bad_side" });
@@ -82,6 +93,7 @@ module.exports = async (req, res) => {
       const margin = Math.round(Number(body.margin) * 100) / 100;
       if (!(margin >= 1)) return res.status(400).json({ error: "bad_margin" });
 
+      if (!(await userdb.rateHit(`tg:${tgId}`, "paper_open", 1, 3))) return res.status(429).json({ error: "too_fast" });
       const state = await overview(tgId);
       if (state.positions.filter(p => !p.closed_at).length >= MAX_OPEN) return res.status(400).json({ error: "too_many_open" });
       if (margin > state.balance_usd) return res.status(400).json({ error: "insufficient_balance" });

@@ -15,7 +15,18 @@ type AllowedMessageToMinter =
     | BurnNotificationForMinter
     | RequestWalletAddress
     | ChangeMinterAdmin
+    | ClaimMinterAdmin
     | ChangeMinterContent
+
+fun onBouncedMessage(in: InMessageBounced) {
+    in.bouncedBody.skipBouncedPrefix();
+    // Only mint transfers bounce back here; any other bounced body throws, which is fine.
+    val msg = lazy InternalTransferStep.fromSlice(in.bouncedBody);
+
+    var storage = lazy MinterStorage.load();
+    storage.totalSupply -= msg.jettonAmount;
+    storage.save();
+}
 
 fun onInternalMessage(in: InMessage) {
     val msg = lazy AllowedMessageToMinter.fromSlice(in.body);
@@ -89,7 +100,15 @@ fun onInternalMessage(in: InMessage) {
         ChangeMinterAdmin => {
             var storage = lazy MinterStorage.load();
             assert (in.senderAddress == storage.adminAddress) throw ERR_NOT_FROM_ADMIN;
-            storage.adminAddress = msg.newAdminAddress;
+            storage.nextAdminAddress = msg.newAdminAddress;
+            storage.save();
+        }
+
+        ClaimMinterAdmin => {
+            var storage = lazy MinterStorage.load();
+            assert (storage.nextAdminAddress != null && in.senderAddress == storage.nextAdminAddress!) throw ERR_NOT_FROM_ADMIN;
+            storage.adminAddress = storage.nextAdminAddress!;
+            storage.nextAdminAddress = null;
             storage.save();
         }
 
@@ -127,6 +146,11 @@ get fun get_jetton_data(): JettonDataReply {
         jettonContent: storage.content,
         jettonWalletCode: storage.jettonWalletCode,
     }
+}
+
+get fun get_next_admin_address(): address? {
+    val storage = lazy MinterStorage.load();
+    return storage.nextAdminAddress;
 }
 
 get fun get_wallet_address(ownerAddress: address): address {

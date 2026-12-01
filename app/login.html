@@ -175,12 +175,16 @@
       }
     });
 
-    function connectedTonAddress() {
+    const TONPROOF_URL = "https://tgram-tau.vercel.app/api/tonproof";
+
+    // The wallet's signed ton_proof from the TGRAM TonConnect session; the server verifies it.
+    function connectedTonProof() {
       try {
-        const raw = localStorage.getItem("ton-connect-storage_bridge-connection") || localStorage.getItem("ton-connect-ui_wallet-info");
-        const parsed = raw ? JSON.parse(raw) : null;
-        const items = parsed?.connectEvent?.payload?.items || [];
-        return items.find((i) => i.name === "ton_addr")?.address || parsed?.account?.address || null;
+        const raw = localStorage.getItem("ton-connect-storage_bridge-connection");
+        const items = (raw ? JSON.parse(raw) : null)?.connectEvent?.payload?.items || [];
+        const account = items.find((i) => i.name === "ton_addr");
+        const proof = items.find((i) => i.name === "ton_proof")?.proof;
+        return account && proof ? { account, proof } : null;
       } catch { return null; }
     }
 
@@ -199,16 +203,27 @@
     }
 
     $("link-wallet-btn").addEventListener("click", async () => {
-      const address = connectedTonAddress();
-      if (!address) { say("Kein verbundenes Wallet gefunden. Verbinde es zuerst in TGRAM über TonConnect.", "err"); return; }
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const { error } = await supabase.from("profiles").upsert({ id: user.id, ton_address: address });
-      if (error) {
-        say(error.code === "23505" ? "Dieses Wallet ist bereits mit einem anderen Konto verknüpft." : "Wallet konnte nicht verknüpft werden.", "err");
-      } else {
-        $("account-wallet").textContent = address;
+      const signed = connectedTonProof();
+      if (!signed) { say("Kein signierter Wallet-Nachweis gefunden. Trenne und verbinde dein Wallet in TGRAM neu.", "err"); return; }
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+      try {
+        const r = await fetch(TONPROOF_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...signed, accessToken: session.access_token }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          say(d.error === "wallet_taken" ? "Dieses Wallet ist bereits mit einem anderen Konto verknüpft."
+            : d.error === "ton_proof_invalid" ? "Wallet-Nachweis abgelaufen oder ungültig. Bitte in TGRAM neu verbinden."
+            : "Wallet konnte nicht verknüpft werden.", "err");
+          return;
+        }
+        $("account-wallet").textContent = d.address;
         say("Wallet verknüpft.", "ok");
+      } catch {
+        say("Wallet konnte nicht verknüpft werden.", "err");
       }
     });
 

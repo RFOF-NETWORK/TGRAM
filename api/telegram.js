@@ -21,6 +21,7 @@ async function tg(method, body) {
 }
 
 const MAX_TEXT = 3600;
+const AI_GLOBAL_PER_MIN = 600;
 const fmt = (n) => (n == null ? "-" : Number(n.toFixed(6)).toString());
 
 // Link the latest matching vault payment, or the latest vault transaction as context.
@@ -200,18 +201,23 @@ async function chatCommands(chatId) {
   return r.result || [];
 }
 
-async function proposeCmd(chatId, op, name, prompt) {
+async function proposeCmd(chatId, op, name, prompt, requester) {
   const text = op === "add" ? `Neuen Sub-Befehl /${name} anlegen?\n\n${prompt}` : `Sub-Befehl /${name} entfernen?`;
   return reply(chatId, text, {
-    reply_markup: { inline_keyboard: [[{ text: "Erlauben", callback_data: `cmd:${op}:${name}` }, { text: "Ablehnen", callback_data: "cmd:deny" }]] },
+    reply_markup: { inline_keyboard: [[{ text: "Erlauben", callback_data: `cmd:${op}:${name}:${requester}` }, { text: "Ablehnen", callback_data: `cmd:deny::${requester}` }]] },
   });
 }
 
 async function handleCallback(q) {
   const chatId = q.message?.chat?.id;
-  const [, op, name] = String(q.data || "").split(":");
+  const [, op, name, requester] = String(q.data || "").split(":");
   await tg("answerCallbackQuery", { callback_query_id: q.id });
   if (chatId && String(q.data || "").startsWith("gh:")) return githubCallback(q, chatId);
+  if (requester !== String(q.from?.id)) return;
+  if (chatId && q.message?.chat?.type !== "private") {
+    const member = await tg("getChatMember", { chat_id: chatId, user_id: q.from.id }).then((r) => r.json()).catch(() => null);
+    if (!member?.ok || !["administrator", "creator"].includes(member.result?.status)) return;
+  }
   if (!chatId || op === "deny" || !NAME_RE.test(name || "")) {
     return tg("editMessageText", { chat_id: chatId, message_id: q.message.message_id, text: "Abgelehnt." });
   }
@@ -231,7 +237,7 @@ async function handle(msg) {
   if (msg.successful_payment) {
     const p = msg.successful_payment;
     if (isAxfPayload(p.invoice_payload, uid)) {
-      const c = await axfClaims(uid).catch(() => null);
+      const c = await axfClaims(uid, { fresh: true }).catch(() => null);
       return reply(chatId, `Danke! ${p.total_amount} Stars -> ${p.total_amount * AXF_PER_STAR} AXF.` + (c ? `\n${axfStatus(c)}` : ""));
     }
     const b = await balance(uid);
@@ -242,6 +248,13 @@ async function handle(msg) {
   const cmd = cmdRaw.split("@")[0].toLowerCase();
   const arg = rest.join(" ").trim();
   const me = msg.from ? await userdb.touchUser(msg.from).catch(e => (console.error("userdb", e.message), null)) : null;
+  // setReferrer only credits users without earlier events, so it must run before this message is logged.
+  if (cmd === "/start" && me && /^ref_\d{1,15}$/.test(arg)) {
+    const credited = await userdb.setReferrer(uid, arg.slice(4)).catch(e => (console.error("referral", e.message), false));
+    if (credited) {
+      await reply(Number(arg.slice(4)), `Neuer Nutzer ueber deinen Einladungslink! +${userdb.REFERRAL_POINTS} KI-Punkte.`).catch(() => {});
+    }
+  }
   if (me && text) {
     const inbound = cells.chain(text);
     await userdb
@@ -266,7 +279,7 @@ async function handle(msg) {
   if (cmd === "/speichern") {
     const [key, ...val] = arg.split(" ");
     const k = (key || "").toLowerCase();
-    if (!userdb.KEY_RE.test(k) || k.startsWith("_") || !val.join(" ").trim()) return reply(chatId, "Nutzung: /speichern <name> <text> (name: a-z, 0-9, _ -, nicht mit _ beginnen)");
+    if (!userdb.KEY_RE.test(k) || k.startsWith("_") || userdb.isReservedKey(k) || !val.join(" ").trim()) return reply(chatId, "Nutzung: /speichern <name> <text> (name: a-z, 0-9, _ -, nicht mit _ beginnen)");
     await userdb.setData(uid, k, val.join(" ").trim());
     return reply(chatId, `Gespeichert in deiner Datenbank: ${k}`);
   }
@@ -339,17 +352,11 @@ async function handle(msg) {
       return reply(chatId, list.length ? list.map(c => `/${c.command} - ${c.description}`).join("\n") : "Keine eigenen Sub-Befehle. /cmd add name prompt");
     }
     if (!NAME_RE.test(name) || BUILTIN.includes(name)) return reply(chatId, "Ungueltiger oder reservierter Befehlsname.");
-    if (op === "add" && p.join(" ").trim()) return proposeCmd(chatId, "add", name, p.join(" ").trim().slice(0, 256));
-    if (op === "remove") return proposeCmd(chatId, "remove", name);
+    if (op === "add" && p.join(" ").trim()) return proposeCmd(chatId, "add", name, p.join(" ").trim().slice(0, 256), uid);
+    if (op === "remove") return proposeCmd(chatId, "remove", name, undefined, uid);
     return reply(chatId, "Nutzung: /cmd add|remove|list name [prompt]");
   }
 
-  if (cmd === "/start" && me && /^ref_\d{1,15}$/.test(arg)) {
-    const credited = await userdb.setReferrer(uid, arg.slice(4)).catch(e => (console.error("referral", e.message), false));
-    if (credited) {
-      await reply(Number(arg.slice(4)), `Neuer Nutzer ueber deinen Einladungslink! +${userdb.REFERRAL_POINTS} KI-Punkte.`).catch(() => {});
-    }
-  }
   if (cmd === "/start" || cmd === "/app") {
     return reply(chatId, "Willkommen bei TGRAM. Schreib mir einfach - die KI ist kostenlos. Mini App, DEX (1 % Gebuehr) und Mini Game ueber den Knopf.", openAppKeyboard);
   }
@@ -413,11 +420,12 @@ async function handle(msg) {
     if (custom) question = custom.description + (arg ? "\n" + arg : "");
   }
   if (!question) return reply(chatId, "Unbekannter Befehl. /help zeigt alle Befehle.");
-  if (!(await userdb.rateHit(`tg:${uid}`, "bot_ai", 30, 600))) {
-    return reply(chatId, "Zu viele KI-Anfragen in kurzer Zeit. Bitte in ein paar Minuten erneut versuchen.");
-  }
   const c = await charge(uid, "ai");
   if (!c.ok) return needCredits(chatId, uid, c);
+  // Global budget brake across all users (no per-user limit); only trips under abuse-level load.
+  if (!(await userdb.rateHit("global", "ai", AI_GLOBAL_PER_MIN, 60))) {
+    return reply(chatId, "Gerade sehr viele Anfragen gleichzeitig. Bitte in einer Minute nochmal.");
+  }
   await tg("sendChatAction", { chat_id: chatId, action: "typing" });
   const extension = await getExtension(uid).catch(() => null);
   const conn = await github.load(uid).catch(() => null);
@@ -425,7 +433,8 @@ async function handle(msg) {
     ? `Der Nutzer ist mit GitHub verbunden als ${conn.login}${conn.repo ? `, aktives Repo ${conn.repo}` : ""}. ` +
       "Du KANNST in seinem Repo coden: verweise auf /ls, /cat <pfad> und /code <pfad> <anweisung> (erstellt einen Pull Request, Mergen per Knopf)."
     : "Du kannst in GitHub-Repos des Nutzers coden, sobald er sich mit /github connect verbindet. Sag nie, dass das unmoeglich ist.";
-  const [answer, proof] = await Promise.all([askAI(question, extension, { context }), signAIReply(uid)]);
+  const signProof = async () => ((await userdb.rateHit(`tg:${uid}`, "ai_proof", 1, 3600)) ? signAIReply(uid) : null);
+  const [answer, proof] = await Promise.all([askAI(question, extension, { context }), signProof()]);
   const reward = rewardAI(uid);
   const cost = cells.chain(question + String(answer));
   const answerChars = String(answer).length;

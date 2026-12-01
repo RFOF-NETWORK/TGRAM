@@ -124,34 +124,34 @@ Lücke A und B lassen sich auf dem vorhandenen Nonce-Mechanismus aus `api/profil
 | PR #27 gemergt (PRAI-MTK-NEC-rApp-Tab, DEX-Button, Protokoll) | `b5879ab` | Pages mit `b5879ab` gebaut. Live im Browser: Umschalter vorhanden, iframe lädt `rfof-network.github.io/PRAI-MTK-NEC/`, keine JS-Fehler. |
 | PR #32 gemergt (Settings-Lock v2, Owner-Freigabe) | `2bd79d3` | `verify` auf `main` grün. Nur der Hash von `api/settings.js` hat sich geändert (Ursache: `b2b266e`). Siegel `dc663ce…` → `c5949d4f…` |
 
-Stand der Checks auf `main` (`2bd79d3`): verify, lint-test 3.11/3.12/3.13, CodeQL, build, Vercel und Pages sind grün. **Nur "Workers Builds: tgram" ist rot**, siehe Abschnitt 8.
+Stand der Checks auf `main` (`2bd79d3`): verify, lint-test 3.11/3.12/3.13, CodeQL, build, Vercel und Pages sind grün. **Nur "Workers Builds: tgram" ist rot**, siehe Abschnitt 10.
 
-## 8. Untersuchungsprotokoll: "Workers Builds: tgram" (Cloudflare)
+## 10. Untersuchungsprotokoll: "Workers Builds: tgram" (Cloudflare)
 
 Methode: Es wird nur ausgewertet, was im Repo und in den GitHub-Checks steht. Keine Annahmen über Einstellungen, die nicht einsehbar sind.
 
-**8.1 Befund aus dem Repo**
+**10.1 Befund aus dem Repo**
 - `wrangler.jsonc`: Worker `tgram`, `main: worker.js`, Assets aus `./app` (Binding `ASSETS`), `run_worker_first` für `/api/*`, `/verifier*` und `/health`.
 - `worker.js` (28 Zeilen): leitet `/api/*` an `https://tgram-tau.vercel.app` weiter, leitet `/verifier*` per 302 auf `verifier.ton.org` um, beantwortet `/health` als JSON und liefert sonst die Assets mit `nosniff` und `Referrer-Policy` aus.
 - `package.json` hat **kein Build-Skript**. Ein Build-Schritt ist nicht vorgesehen.
 - Beide Dateien kamen mit Commit `b2770fc` (28.11. 07:22) und wurden seitdem nicht geändert.
 
-**8.2 Reproduktion (sauberer Checkout von `origin/main`)**
+**10.2 Reproduktion (sauberer Checkout von `origin/main`)**
 - `npm ci`: erfolgreich.
 - `npx wrangler@4 deploy --dry-run` (wrangler 4.169.1): **erfolgreich.** 10 Asset-Dateien gelesen, Binding `env.ASSETS` erkannt, kein Fehler.
 - Ergebnis: Konfiguration und Code lassen sich ohne Fehler bauen und bündeln.
 
-**8.3 Check-Verlauf (GitHub-Check-Runs der App `cloudflare-workers-and-pages`)**
+**10.3 Check-Verlauf (GitHub-Check-Runs der App `cloudflare-workers-and-pages`)**
 - Erster Check-Run auf `868fb73` (27.11. 15:25). Vorher (z. B. `2467080`) gab es keinen Check-Run. Die Cloudflare-Verknüpfung entstand also am 27.11. gegen 15:25.
 - **Jeder einzelne Check-Run seitdem ist `failure`**, von `868fb73` bis `2bd79d3`.
-- Die ersten Fehler (27.11. 15:25 bis 28.11. 06:25) liegen **vor** `b2770fc`. Damals gab es weder `wrangler.jsonc` noch `worker.js`, deshalb mussten diese Builds fehlschlagen. Ab `b2770fc` ist die Konfiguration vorhanden und laut 8.2 baubar, trotzdem schlagen die Builds weiter fehl.
+- Die ersten Fehler (27.11. 15:25 bis 28.11. 06:25) liegen **vor** `b2770fc`. Damals gab es weder `wrangler.jsonc` noch `worker.js`, deshalb mussten diese Builds fehlschlagen. Ab `b2770fc` ist die Konfiguration vorhanden und laut 10.2 baubar, trotzdem schlagen die Builds weiter fehl.
 - Die Check-Ausgabe enthält nur die Build-ID und den Dashboard-Link, keinen Fehlertext. Das Log ist nur im Cloudflare-Dashboard mit Login einsehbar (Konto `f2ad23b54f74e39c0fbf27af8cc317cb`).
 
-**8.4 Schlussfolgerung (logisch, nicht interpretiert)**
+**10.4 Schlussfolgerung (logisch, nicht interpretiert)**
 - Repo-Inhalt baut fehlerfrei. Trotzdem scheitert jeder Cloudflare-Build. Also liegt die Ursache **nicht im Repo**, sondern in den Build-Einstellungen des Workers `tgram` im Cloudflare-Dashboard. Diese Einstellungen sind von hier aus nicht einsehbar.
 - Die Funktion von TGRAM ist davon nicht betroffen. Ausgeliefert wird über GitHub Pages (Frontend) und Vercel (`/api/*`), beide sind grün. Der Worker wäre ein zusätzlicher, paralleler Auslieferungsweg.
 
-**8.5 Lösung (auf dem Vorhandenen aufbauend)**
+**10.5 Lösung (auf dem Vorhandenen aufbauend)**
 Im Cloudflare-Dashboard → Workers & Pages → `tgram` → Settings → Build:
 1. Das Log des letzten Builds öffnen (Link im Check, z. B. Build `dc8cc2d6-…`). Die erste Zeile mit `ERROR` nennt die genaue Ursache.
 2. Die Einstellungen mit dem abgleichen, was das Repo verlangt:
@@ -164,10 +164,10 @@ Im Cloudflare-Dashboard → Workers & Pages → `tgram` → Settings → Build:
 | Worker-Name | `tgram` (muss `name` in `wrangler.jsonc` entsprechen) |
 | Production branch | `main` |
 
-3. Danach "Retry build". Wenn Root, Build-Befehl und Name so gesetzt sind, entspricht der Build genau der erfolgreichen Reproduktion aus 8.2.
+3. Danach "Retry build". Wenn Root, Build-Befehl und Name so gesetzt sind, entspricht der Build genau der erfolgreichen Reproduktion aus 10.2.
 4. Alternative, falls der Cloudflare-Weg nicht gebraucht wird: In GitHub unter Settings → Integrations die Cloudflare-App für TGRAM trennen. Dann verschwindet der rote Check. `wrangler.jsonc` und `worker.js` bleiben für später im Repo.
 
-## 9. PRAI-MTK-NEC: Klartext-Admin-Passwort und Master-Phrase (01.12.2026)
+## 11. PRAI-MTK-NEC: Klartext-Admin-Passwort und Master-Phrase (01.12.2026)
 
 **Befund (`index.html`, Web-App/rApp):**
 - Das Standard-Passwort für `Satoramy` und `RFOF-NETWORK` und die Master-Phrase standen im Klartext im öffentlichen Code. Ein Login damit ergab Rolle `ADMIN`.
@@ -194,13 +194,101 @@ Der Nutzer muss:
 2. TON-Coin: Settings → Pages → Source auf **GitHub Actions** stellen.
 3. Die v0-GitHub-App für **TON-Coin** und **rfof-network.github.ton** freigeben (github.com/apps/v0 → Configure).
 4. github.ton PR #14: **"Approve and run workflows"** klicken und mergen.
-5. Cloudflare: das Build-Log öffnen und die Einstellungen nach Abschnitt 8.5 setzen (oder die Integration trennen).
+5. Cloudflare: das Build-Log öffnen und die Einstellungen nach Abschnitt 10.5 setzen (oder die Integration trennen).
 5a. Der v0-GitHub-App wieder **Schreibrechte für PRAI-MTK-NEC** geben (github.com/apps/v0 → Configure → Repository access).
 
 Danach kann der Agent:
 6. Den TON-Coin-Fix `5210f41` als PR pushen.
-7. PRAI-MTK-NEC-Fix `8d96d5f` (Abschnitt 9) pushen und als PR öffnen. Code und Test sind fertig.
-8. Mit Freigabe Lücke A (Web-Telegram-Login auf dem Server) und Lücke B (`ton_proof`) in TGRAM schließen.
+7. PRAI-MTK-NEC-Fix `8d96d5f` (Abschnitt 11) pushen und als PR öffnen. Code und Test sind fertig.
+8. Lücke A (Web-Telegram-Login auf dem Server) schließen. Lücke B (`ton_proof`) ist erledigt (PR #34 `a73db96`, PR #31 `b7a9e3f`).
 9. Den Dependabot-Alarm in TGRAM prüfen.
-10. PR #31 (restliche DeepSec-Fixes) prüfen.
-11. ~~Settings-Lock neu versiegeln~~ erledigt (`2bd79d3`).
+10. ~~PR #31 (restliche DeepSec-Fixes) prüfen~~ erledigt, gemergt als `b7a9e3f`.
+11. ~~Settings-Lock neu versiegeln~~ erledigt (`2bd79d3`, erneut in PR #31).
+12. ~~Cloudflare-Fehler "Workers Builds: tgram" untersuchen~~ erledigt, siehe Abschnitt 10. Die Einstellung muss der Nutzer setzen (Punkt 5).
+
+## 8. Nachtrag: Wallet-Admin (Lücke B) und rApp Center
+
+- **Admin = Wallet hinter `satoramy-on.ton`.** Diese Domain zeigt auf `0:e4fb51…7d2e` (= `UQDk-1Gq…Lli6`). TGRAM fragt beim Verbinden über TON Connect einen `ton_proof` an. Der Server (`api/_tonproof.js`, aufgerufen über `api/profile.js`, also keine neue Vercel-Function) prüft Domain, Zeit, das signierte Einmal-Payload, die stateInit gegen die Adresse und die Ed25519-Signatur. Erst dann gibt er eine signierte Sitzung zurück (12 h, HMAC aus `TELEGRAM_BOT_TOKEN`). Rolle `owner` gibt es nur, wenn die Adresse das ist, worauf `satoramy-on.ton` live auflöst.
+- Bedienung: Profil → "Mit Wallet signieren (ton_proof)" → Wallet bestätigen → "OWNER · signiert".
+- **rApp Center** im Browser-Tab: TGRAM, PRAI-MTK-NEC, rfof-network.github.ton (eingebettet), TON-Coin (Pages offline, Fix wartet), MajoranaQubitBytes- und RFOF-NETWORK-CORE (Kotlin/Android, nur Quellcode-Link). Die anderen Repos bleiben unverändert.
+- Noch offen: PRAI-MTK-NEC soll die TGRAM-Owner-Sitzung übernehmen statt eines Passworts. Das braucht Schreibzugriff auf PRAI-MTK-NEC (aktuell 403), zusammen mit Commit `8d96d5f`.
+
+## 9. Untersuchungs- und Lösungsprotokoll DeepSec (01.12.2026, PR #31)
+
+Branch `v0/deepsec-fixes-2`, PR https://github.com/RFOF-NETWORK/TGRAM/pull/31. Grundlage sind die Regeln aus Abschnitt 0: nur echte Fehler und Blockaden beheben, keine neuen Funktionen, keine Umdeutung. Jede Lösung baut auf einem schon vorhandenen Mechanismus im Code auf. Die Spalte "Aufbau auf" nennt ihn.
+
+### 9.1 Vorgabe des Auftraggebers
+- Geprüfte Nutzer (Telegram-`initData`) bekommen **keine Anfrage-Limits**.
+- Ungeprüfte Anfragen laufen in einer getrennten **Gast-Umgebung**: ohne bezahlte Schlüssel, ohne Bot-Wallet, ohne Zugriff auf fremde Konten.
+- Umgesetzt in Commit `858cf47`. Feste Limits pro Nutzer wurden dort entfernt.
+
+### 9.2 Runde 1: Befunde und Lösungen (Commits `79dc835`, `8e333f8`, `6e20897`)
+
+| # | Befund (Datei) | Ursache | Lösung | Aufbau auf |
+|---|---|---|---|---|
+| 1 | Geschützte Profil-Keys über `/speichern` überschreibbar (`api/_botcmds.js`, `api/profile.js`). **High** | Keine Sperrliste für System-Keys | Reservierte Keys (`identities`, `ton_address`, …) werden abgelehnt | `tg_user_data` Key/Value |
+| 2 | Credits mit fremder ID abbuchbar (`api/_economy.js`) | `subject` kam vom Client | `subject` = verifizierte tg_id | `verifyInitData()` |
+| 3 | OAuth-Nonce nicht an den Aufrufer gebunden (`api/profile.js`) | Nonce ohne Prüfung der tg_id beim Einlösen | Die Nonce gilt nur für die tg_id, die sie erzeugt hat | vorhandene `oauth_<nonce>` |
+| 4 | Gruppen: jeder konnte Befehle freigeben (`api/telegram.js`) | Keine Rollenprüfung | Nur Admins/Creator (`getChatMember`) | Telegram Bot API |
+| 5 | Wallet-Adresse ohne Nachweis gesetzt (Lücke B) | `ton_address` kam ungeprüft vom Client | `ton_proof` wird auf dem Server geprüft (`api/_tonproof.js`, 15 Minuten gültig). DB-Trigger `tg_lock_ton_address`: nur `service_role` darf `ton_address` setzen | TON Connect, Supabase |
+| 6 | Launchpad listete fremde Jettons (`api/launches.js`) | Kein Besitznachweis | Nur die nachgewiesene Admin-Wallet des Jettons | `get_jetton_data` + #5 |
+| 7 | Bot-Wallet: parallele Transaktionen mit gleicher Seqno (`api/_botwallet.js`) | Keine Sperre | Sperre eingebaut (in Runde 2 verbessert, siehe 9.3 #3) | `rateHit` |
+| 8 | Bezahlte Credits gingen bei älteren Zahlungen verloren (`api/_economy.js`) | Ledger nur im Speicher/Fenster | Tabelle `tg_paid_ledger` (PK `tx_hash, token`, RLS an) | Supabase |
+| 9 | Referral-Reihenfolge, AXF-Abrechnung (Seitenabruf, Rückerstattung), Paper-Trade-Paare | Logikfehler | Korrigiert in `_economy.js`, `_axf.js`, `paper-trade.js` | vorhandene Funktionen |
+| 10 | AXF-Minter: Admin-Übergabe in einem Schritt, Bounce senkte Supply nicht (`JettonMinter.tolk`) | Tippfehler sperrt Rechte; Supply falsch | Übergabe in zwei Schritten (der neue Admin bestätigt selbst); Bounce senkt `totalSupply` | TEP-74-Minter |
+| 11 | Vault-Owner, Jetton-Allowlist, OAuth-Zustimmung, Admin per ID, `settings.js`-Muster | siehe Commit `79dc835` | Eingeschränkt auf die vorhandenen Werte | vorhandene Env-Namen |
+
+Datenbank-Migration Runde 1: `deepsec_paid_ledger_and_wallet_lock` (Tabelle `tg_paid_ledger`, Trigger `tg_lock_ton_address`).
+
+### 9.3 Runde 2: DeepSec auf dem gesamten Projekt (5 bestätigt, 0 verworfen), Commit `75077ee`
+
+| # | Befund (Datei) | Ursache | Lösung | Aufbau auf |
+|---|---|---|---|---|
+| 1 | KI-Trader: unbegrenzte KI-Aufrufe (`api/ai-trader.js`). Medium | Folge von 9.1 (keine Limits) | **Kein Nutzerlimit.** Ein Signal pro Paar und Kerzenzeitraum wird zwischengespeichert. Gleiche Anfragen lösen keinen neuen KI-Aufruf aus | vorhandene Kerzendaten |
+| 2 | Bot: unbegrenzte kostenlose KI-Antworten (`api/telegram.js`). Medium | Folge von 9.1 | **Kein Nutzerlimit.** Eine globale Bremse `AI_GLOBAL_PER_MIN` gilt für alle zusammen und greift nur bei Missbrauch | `rateHit("global", …)` |
+| 3 | Seqno-Slot im festen Zeitfenster (`api/_botwallet.js`). Bug | Festes 15-Sekunden-Fenster: zwei Slots können Sekunden auseinander liegen | Atomare Lease in Postgres (`tg_take_lease` / `tg_release_lease`, Tabelle `tg_lease`, nur Server). Die Lease wird erst nach `findTx` freigegeben | Supabase RPC |
+| 4 | Gruppen-Admin-Prüfung las HTTP-Status statt Rolle (`api/telegram.js`). Bug | `tg()` liefert die rohe `fetch`-Response | `.json()` lesen und `result.status` prüfen | Fix zu 9.2 #4 |
+| 5 | Vault nimmt TON an, hat aber keine Auszahlung (`energy-storage-vault.tolk`). Bug | Kein ausgehender Handler, nicht upgradebar | `OP_WITHDRAW` (`0x57445257`), nur Owner, Mindestreserve bleibt im Vault. Unbekannte Op → `0xFFFF` | vorhandene Owner-Prüfung (401) |
+
+Datenbank-Migration Runde 2: `botwallet_seqno_lease`.
+
+### 9.4 Vault-Contract kompiliert und getestet (Commit `66d5dc5`)
+- **Befund beim Kompilieren:** Der Kopf deklarierte `tolk 0.6`, der Code nutzt aber Tolk-1.x-Syntax (`struct`, `createMessage`). Außerdem verlangt Tolk 1.x `(flags & 1) != 0` statt `if (flags & 1)`.
+- **Lösung:** Beides korrigiert. Kompiliert mit **Tolk 1.4.0**, demselben Compiler wie die AXF-Contracts.
+- Code-Hash (im Manifest `contracts-manifest.json` → `energyVault.codeHash`): `BF54879AF31681B342E0D99A936511652F695A394A838E21F773996FD3F9CF32`
+- Test in `@ton/sandbox` (lokale Emulation, kein echtes Geld): **13 bestanden, 0 fehlgeschlagen**.
+  - Deploy; Bag-ID am Anfang 0; der Owner setzt Bag-ID und speichert Payload.
+  - Ein Fremder bekommt bei Bag-ID, Payload und Auszahlung jeweils **401**.
+  - Der Owner zahlt 0,5 TON aus (Vault 1,0997 → 0,6494 TON).
+  - Eine Auszahlung unter die Reserve und eine Auszahlung von 0 ergeben **402**. Eine Auszahlung bis genau zur Reserve ist erlaubt.
+  - Unbekannte Op ergibt **0xFFFF**. Eine leere Nachricht gilt als Aufladung, auch von Fremden.
+- **Nicht deployt.** Ein Mainnet-Deploy kostet echte TON von der Bot-Wallet und lässt sich nicht rückgängig machen. Er braucht die ausdrückliche Freigabe des Owners.
+
+### 9.5 Ergebnis der Prüfung beim Zusammenführen mit `main`
+- `main` (mit PR #32 "Settings-Lock neu versiegeln (v2)") wurde konfliktfrei in den Branch übernommen.
+- `node scripts/settings-lock.js` meldet danach: **`Locked settings changed: api/settings.js`**.
+- **Ursache:** Commit `79dc835` in diesem PR hat in `api/settings.js` zwei Freigabemuster enger gefasst:
+  - `TONCONNECT_MANIFEST_URL` → `TONCONNECT_MANIFEST_URL\d*(_\d+)*$`
+  - `RFOF_EBENE\d_` → `RFOF_EBENE\d_(GITHUB_URL|MAIN_DOMAIN|SUBDOMAINS)$`
+  - Damit werden nur noch die vorhandenen Env-Namen öffentlich angezeigt, keine beliebigen neuen.
+- **Folge:** Der Check "verify" wird für PR #31 fehlschlagen, bis das Siegel erneuert ist.
+- **Behoben nach Owner-Freigabe (01.12.2026):** `node scripts/settings-lock.js --write` ausgeführt (gleiches Vorgehen wie PR #32). Neues Siegel `bea8dc1a75e91796f8064da64039f2ab56e83f7e822c4194b8f22377f1774de1`; `--check` meldet "Settings lock intact".
+
+### 9.6 Nicht getestet
+- `ton_proof` mit einer echten Wallet (nur Syntax und Modulladen geprüft).
+- DeepSec wurde nach den Fixes aus Runde 2 nicht erneut ausgeführt.
+
+### 9.7 Offene Punkte aus diesem Abschnitt (ergänzen Abschnitt 7)
+1. Erledigt: Siegel für `api/settings.js` nach Owner-Freigabe erneuert; PR #31 auf Owner-Anweisung gemergt.
+2. Nutzer mit schon verbundener Wallet müssen sie **einmal neu verbinden**, damit ein `ton_proof` entsteht.
+3. Owner: Mainnet-Deploy des Vaults (oder des AXF-Minters) ausdrücklich freigeben.
+4. Punkt 7 aus Abschnitt 7 (Lücke B, `ton_proof`) ist mit PR #31 im Code erledigt. Lücke A (Web-Telegram-Login) bleibt offen.
+
+### 9.8 Zusammenführung mit PR #34 (Wallet-Admin, Abschnitt 8)
+
+- PR #34 (bereits live) und PR #31 haben `api/_tonproof.js` unabhängig gebaut. Grundlage ist die Live-Fassung aus PR #34 (Owner = Auflösung von `satoramy-on.ton`, signierte 12-h-Sitzung). Sie wurde nicht umgedeutet.
+- Aus PR #31 nur ergänzt: `linkWallet` (speichert die bewiesene Wallet für den Telegram-Nutzer und das Supabase-Profil, der einzige Schreibweg für `ton_address`), `verifiedWallet` (für `api/launches.js`) und `handler` für `/api/tonproof` (`login.html`). Beide nutzen dieselbe `verifyProof` aus PR #34.
+- `api/profile.js`: `oauth_peek` (PR #31) und `wallet_payload`/`wallet_verify`/`wallet_session` (PR #34) bleiben beide. `wallet_verify` verknüpft die Wallet zusätzlich, wenn `initData` mitkommt.
+- `app/index.html`: Es gilt der Ablauf aus PR #34. Ergänzt ist nur, dass `initData` an `wallet_verify` mitgeht.
+- Keine neue Vercel-Function (weiter 12/12).
+

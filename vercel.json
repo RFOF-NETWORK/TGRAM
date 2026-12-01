@@ -1,5 +1,6 @@
 {
   "rewrites": [
-    { "source": "/api/public-config", "destination": "/api/settings?__route=public-config" }
+    { "source": "/api/public-config", "destination": "/api/settings?__route=public-config" },
+    { "source": "/api/tonproof", "destination": "/api/profile?__route=tonproof" }
   ]
 }
