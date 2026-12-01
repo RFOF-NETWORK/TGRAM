@@ -402,6 +402,7 @@
         <div class="list-row"><span>TGRAM: Mini App, Bot, Copilot</span><a href="https://github.com/RFOF-NETWORK/TGRAM" target="_blank" rel="noopener noreferrer">Repo</a></div>
         <div class="list-row"><span>TON-Coin: Jetton + STON.fi dApp</span><a href="https://rfof-network.github.io/TON-Coin/" target="_blank" rel="noopener noreferrer">dApp</a></div>
         <div class="list-row"><span>github.ton: Wallet-Core, PRAIAI</span><a href="https://rfof-network.github.io/rfof-network.github.ton/" target="_blank" rel="noopener noreferrer">Seite</a></div>
+        <div class="list-row"><span>PRAI-MTK-NEC: rApp (Browser-Tab)</span><a href="https://rfof-network.github.io/PRAI-MTK-NEC/" target="_blank" rel="noopener noreferrer">Seite</a></div>
       </div>
     </div>
     <div class="card" id="tlpfg-launches" aria-labelledby="launches-title">
@@ -430,6 +431,15 @@
 
   <!-- ================= BROWSER ================= -->
   <section id="view-browser" data-view class="hidden" aria-label="Browser">
+    <div class="switch" role="group" aria-label="Browser Ansicht" style="margin-bottom:1rem;">
+      <button type="button" data-pane-btn="br:web" aria-pressed="true" onclick="setPane('br','web')">Browser</button>
+      <button type="button" data-pane-btn="br:praimtknec" aria-pressed="false" onclick="setPane('br','praimtknec')">PRAI-MTK-NEC</button>
+    </div>
+    <div class="card embed hidden" data-pane="br:praimtknec">
+      <div class="embed-bar"><span>RFOF-NETWORK/PRAI-MTK-NEC</span><a href="https://rfof-network.github.io/PRAI-MTK-NEC/" target="_blank" rel="noopener noreferrer">Extern öffnen</a></div>
+      <iframe title="PRAI-MTK-NEC" data-src="https://rfof-network.github.io/PRAI-MTK-NEC/" loading="lazy" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
+    </div>
+    <div data-pane="br:web">
     <form class="card" onsubmit="event.preventDefault(); browseTo(document.getElementById('browser-url').value);">
       <h3>Browser</h3>
       <div class="input-group">
@@ -443,6 +453,7 @@
       <div class="embed-bar"><span id="browser-current" class="addr" style="margin:0;"></span><a id="browser-external" target="_blank" rel="noopener noreferrer">Extern öffnen</a></div>
       <iframe id="browser-frame" title="Browser" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
       <p class="muted" style="margin:0.5rem 0 0;">Bleibt die Seite leer, verbietet sie die Einbettung. Dann &quot;Extern öffnen&quot; nutzen.</p>
+    </div>
     </div>
   </section>
 
