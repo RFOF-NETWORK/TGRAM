@@ -200,18 +200,19 @@ async function chatCommands(chatId) {
   return r.result || [];
 }
 
-async function proposeCmd(chatId, op, name, prompt) {
+async function proposeCmd(chatId, op, name, prompt, requester) {
   const text = op === "add" ? `Neuen Sub-Befehl /${name} anlegen?\n\n${prompt}` : `Sub-Befehl /${name} entfernen?`;
   return reply(chatId, text, {
-    reply_markup: { inline_keyboard: [[{ text: "Erlauben", callback_data: `cmd:${op}:${name}` }, { text: "Ablehnen", callback_data: "cmd:deny" }]] },
+    reply_markup: { inline_keyboard: [[{ text: "Erlauben", callback_data: `cmd:${op}:${name}:${requester}` }, { text: "Ablehnen", callback_data: `cmd:deny::${requester}` }]] },
   });
 }
 
 async function handleCallback(q) {
   const chatId = q.message?.chat?.id;
-  const [, op, name] = String(q.data || "").split(":");
+  const [, op, name, requester] = String(q.data || "").split(":");
   await tg("answerCallbackQuery", { callback_query_id: q.id });
   if (chatId && String(q.data || "").startsWith("gh:")) return githubCallback(q, chatId);
+  if (requester !== String(q.from?.id)) return;
   if (!chatId || op === "deny" || !NAME_RE.test(name || "")) {
     return tg("editMessageText", { chat_id: chatId, message_id: q.message.message_id, text: "Abgelehnt." });
   }
@@ -339,8 +340,8 @@ async function handle(msg) {
       return reply(chatId, list.length ? list.map(c => `/${c.command} - ${c.description}`).join("\n") : "Keine eigenen Sub-Befehle. /cmd add name prompt");
     }
     if (!NAME_RE.test(name) || BUILTIN.includes(name)) return reply(chatId, "Ungueltiger oder reservierter Befehlsname.");
-    if (op === "add" && p.join(" ").trim()) return proposeCmd(chatId, "add", name, p.join(" ").trim().slice(0, 256));
-    if (op === "remove") return proposeCmd(chatId, "remove", name);
+    if (op === "add" && p.join(" ").trim()) return proposeCmd(chatId, "add", name, p.join(" ").trim().slice(0, 256), uid);
+    if (op === "remove") return proposeCmd(chatId, "remove", name, undefined, uid);
     return reply(chatId, "Nutzung: /cmd add|remove|list name [prompt]");
   }
 
@@ -425,7 +426,8 @@ async function handle(msg) {
     ? `Der Nutzer ist mit GitHub verbunden als ${conn.login}${conn.repo ? `, aktives Repo ${conn.repo}` : ""}. ` +
       "Du KANNST in seinem Repo coden: verweise auf /ls, /cat <pfad> und /code <pfad> <anweisung> (erstellt einen Pull Request, Mergen per Knopf)."
     : "Du kannst in GitHub-Repos des Nutzers coden, sobald er sich mit /github connect verbindet. Sag nie, dass das unmoeglich ist.";
-  const [answer, proof] = await Promise.all([askAI(question, extension, { context }), signAIReply(uid)]);
+  const signProof = async () => ((await userdb.rateHit(`tg:${uid}`, "ai_proof", 1, 3600)) ? signAIReply(uid) : null);
+  const [answer, proof] = await Promise.all([askAI(question, extension, { context }), signProof()]);
   const reward = rewardAI(uid);
   const cost = cells.chain(question + String(answer));
   const answerChars = String(answer).length;

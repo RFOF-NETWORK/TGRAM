@@ -82,6 +82,7 @@ module.exports = async (req, res) => {
       const margin = Math.round(Number(body.margin) * 100) / 100;
       if (!(margin >= 1)) return res.status(400).json({ error: "bad_margin" });
 
+      if (!(await userdb.rateHit(`tg:${tgId}`, "paper_open", 1, 3))) return res.status(429).json({ error: "too_fast" });
       const state = await overview(tgId);
       if (state.positions.filter(p => !p.closed_at).length >= MAX_OPEN) return res.status(400).json({ error: "too_many_open" });
       if (margin > state.balance_usd) return res.status(400).json({ error: "insufficient_balance" });

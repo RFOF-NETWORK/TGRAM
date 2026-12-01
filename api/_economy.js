@@ -79,6 +79,12 @@ const explorerLinks = (hash) => {
 const accountLinks = (address) =>
   address ? { tonviewer: `https://tonviewer.com/${address}`, tonscan: `https://tonscan.org/address/${address}` } : null;
 
+// Only jetton masters listed in TGRAM_CREDIT_JETTONS (comma-separated) buy credits;
+// anyone can mint a worthless jetton, so unlisted ones never count.
+const rawAddress = (a) => {
+  try { return require("@ton/core").Address.parse(String(a || "")).toRawString().toLowerCase(); } catch { return ""; }
+};
+const CREDIT_JETTONS = new Set(String(process.env.TGRAM_CREDIT_JETTONS || "").split(",").map(rawAddress).filter(Boolean));
 const LEDGER_TTL_MS = 60_000;
 const ledgerCache = new Map();
 
@@ -105,6 +111,7 @@ async function ledger(subject) {
       for (const j of jt.jetton_transfers || []) {
         const comment = j.comment || j.forward_payload_comment || "";
         if (String(comment).trim() !== tag) continue;
+        if (!CREDIT_JETTONS.has(rawAddress(j.jetton_master))) continue;
         const amount = Number(j.amount || 0) / 1e9;
         credits += amount * PRICING.creditsPerJetton;
         txs.push({ hash: toHex(j.transaction_hash), token: "Jetton", amount, fee: null, utime: j.transaction_now || 0 });

@@ -22,8 +22,15 @@ fun onInternalMessage(myBalance: int, msgValue: int, inMsgFull: cell, inMsgBody:
     if (inMsgBody.isEmpty()) {
         return;
     }
+    var msgCs = inMsgFull.beginParse();
+    val flags = msgCs.loadUint(4);
+    if (flags & 1) {
+        return;
+    }
+    val sender = msgCs.loadAddress();
     val op = inMsgBody.loadUint(32);
     var storage = VaultStorage.load();
+    assert(sender == storage.ownerAddress) throw 401;
 
     if (op == OP_STORE_DATA) {
         storage.payloadCell = inMsgBody.loadRef();

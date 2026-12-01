@@ -1126,6 +1126,14 @@
       try {
         const sb = await loadSupabase();
         if (q.get('oauth')) {
+          const peek = await (await fetch(PROFILE_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'oauth_peek', nonce }) })).json();
+          if (!peek.ok) throw new Error('Link ungültig oder abgelaufen.');
+          if (!confirm(`Diesen Login mit dem TGRAM-Account ${peek.account} verknüpfen? Nur bestätigen, wenn das dein eigener Account ist.`)) {
+            history.replaceState(null, '', location.pathname);
+            status.textContent = 'Verknüpfung abgebrochen.';
+            return;
+          }
+          sessionStorage.setItem('tgram_oauth_nonce', nonce);
           status.textContent = 'Weiterleitung zum Anbieter…';
           const redirectTo = `${location.origin}${location.pathname}?oauth_done=1&n=${nonce}`;
           const { error } = await sb.auth.signInWithOAuth({ provider: q.get('oauth'), options: { redirectTo } });
@@ -1133,6 +1141,9 @@
           return;
         }
         if (q.get('oauth_done')) {
+          const started = sessionStorage.getItem('tgram_oauth_nonce');
+          sessionStorage.removeItem('tgram_oauth_nonce');
+          if (started !== nonce) throw new Error('Login wurde nicht in diesem Browser gestartet.');
           status.textContent = 'Prüfe Login…';
           const { data } = await sb.auth.getSession();
           const token = data?.session?.access_token;

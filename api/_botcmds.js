@@ -42,7 +42,8 @@ async function runBotCommand(name, arg, { subject, user }) {
     return { text: cells.formatChain(cells.chain(arg)) };
   }
   if (name === "credits") {
-    const b = await balance(uid || subject);
+    if (!uid) return { text: "/credits braucht deinen Telegram-Account. Oeffne die Mini App ueber @toncoing_bot." };
+    const b = await balance(uid);
     return { text: `Credits: ${b.available} verfuegbar (bezahlt ${b.paid}, verbraucht ${b.used}).` };
   }
   if (name === "buy") {

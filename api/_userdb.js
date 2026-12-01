@@ -1,6 +1,6 @@
 const URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
-const ADMIN_USERNAME = "satoramy";
+const ADMIN_TG_ID = String(process.env.TGRAM_ADMIN_TG_ID || "").trim();
 const KEY_RE = /^[a-z0-9_-]{1,64}$/;
 
 async function rest(path, { method = "GET", body, prefer } = {}) {
@@ -15,7 +15,10 @@ async function rest(path, { method = "GET", body, prefer } = {}) {
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!r.ok) throw new Error(`supabase ${r.status}: ${await r.text()}`);
+  if (!r.ok) {
+    console.error("supabase", r.status, (await r.text()).slice(0, 500));
+    throw new Error(`supabase ${r.status}`);
+  }
   const t = await r.text();
   return t ? JSON.parse(t) : null;
 }
@@ -33,7 +36,8 @@ async function touchUser(from) {
     prefer: "resolution=merge-duplicates,return=representation",
     body: { tg_id, username: from.username || null, first_name: from.first_name || null, last_seen: new Date().toISOString() },
   });
-  if (user.role !== "admin" && (from.username || "").toLowerCase() === ADMIN_USERNAME) {
+  // Usernames can be changed and reclaimed, so only the configured numeric Telegram ID may be promoted.
+  if (user.role !== "admin" && ADMIN_TG_ID && String(tg_id) === ADMIN_TG_ID) {
     const existing = await rest("tg_users?role=eq.admin&select=tg_id");
     if (!existing.length) {
       const [promoted] = await rest(`tg_users?tg_id=eq.${tg_id}`, { method: "PATCH", prefer: "return=representation", body: { role: "admin" } });

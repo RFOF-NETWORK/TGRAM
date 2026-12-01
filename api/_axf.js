@@ -7,7 +7,7 @@ const AXF_PER_STAR = Number(process.env.AXF_PER_STAR || 1);
 const AXF_MINTER = (process.env.AXF_MINTER || "").trim();
 const PAYLOAD_PREFIX = "AXF:";
 const PAGE = 100;
-const MAX_PAGES = 20;
+const MAX_PAGES = 500;
 
 async function tg(method, params) {
   const r = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/${method}`, {
@@ -27,6 +27,7 @@ const isAxfPayload = (payload, uid) => payload === payloadFor(uid);
 async function axfClaims(uid) {
   let stars = 0;
   let payments = 0;
+  let refunded = 0;
   for (let page = 0; page < MAX_PAGES; page++) {
     const { transactions = [] } = await tg("getStarTransactions", { offset: page * PAGE, limit: PAGE });
     for (const t of transactions) {
@@ -35,9 +36,13 @@ async function axfClaims(uid) {
         stars += t.amount;
         payments++;
       }
+      // Refunds leave the bot as outgoing transactions to the user; they cancel AXF claims.
+      const r = t.receiver;
+      if (r?.type === "user" && String(r.user?.id) === String(uid)) refunded += t.amount;
     }
     if (transactions.length < PAGE) break;
   }
+  stars = Math.max(0, stars - refunded);
   return { stars, payments, axf: stars * AXF_PER_STAR, onchain: Boolean(AXF_MINTER), minter: AXF_MINTER || null };
 }
 

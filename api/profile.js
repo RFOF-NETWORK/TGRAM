@@ -119,6 +119,19 @@ module.exports = async (req, res) => {
   } catch {
     return res.status(400).json({ error: "bad_json" });
   }
+  if (body.action === "oauth_peek") {
+    const nonce = String(body.nonce || "");
+    if (!NONCE_RE.test(nonce)) return res.status(400).json({ ok: false, error: "bad_request" });
+    try {
+      const [row] = await userdb.rest(`tg_user_data?key=eq.oauth_${nonce}&select=tg_id`);
+      if (!row) return res.status(404).json({ ok: false, error: "nonce_unknown" });
+      const [u] = await userdb.rest(`tg_users?tg_id=eq.${Number(row.tg_id)}&select=username,first_name`);
+      return res.status(200).json({ ok: true, account: u?.username ? `@${u.username}` : u?.first_name || "TGRAM-Account" });
+    } catch (e) {
+      console.error("profile oauth_peek", e.message);
+      return res.status(500).json({ error: "oauth_failed" });
+    }
+  }
   if (body.action === "oauth_finish") {
     try {
       const out = await finishOAuth(String(body.nonce || ""), String(body.accessToken || ""));
@@ -183,7 +196,7 @@ module.exports = async (req, res) => {
     if (action === "public_profile") {
       const username = String(body.username || "").replace(/^@/, "");
       if (!USERNAME_RE.test(username)) return res.status(400).json({ error: "not_found" });
-      const [target] = await userdb.rest(`tg_users?username=ilike.${encodeURIComponent(username)}&select=tg_id,username&limit=1`);
+      const [target] = await userdb.rest(`tg_users?username=ilike.${encodeURIComponent(username.replace(/[\\%_*]/g, "\\$&"))}&select=tg_id,username&limit=1`);
       if (!target) return res.status(404).json({ error: "not_found" });
       if (target.tg_id !== Number(user.id) && !(await readPublic(target.tg_id))) return res.status(403).json({ error: "profile_private" });
       return res.status(200).json({ ok: true, username: target.username, links: withLabels(await readLinks(target.tg_id)) });
