@@ -167,6 +167,26 @@ Im Cloudflare-Dashboard → Workers & Pages → `tgram` → Settings → Build:
 3. Danach "Retry build". Wenn Root, Build-Befehl und Name so gesetzt sind, entspricht der Build genau der erfolgreichen Reproduktion aus 8.2.
 4. Alternative, falls der Cloudflare-Weg nicht gebraucht wird: In GitHub unter Settings → Integrations die Cloudflare-App für TGRAM trennen. Dann verschwindet der rote Check. `wrangler.jsonc` und `worker.js` bleiben für später im Repo.
 
+## 9. PRAI-MTK-NEC: Klartext-Admin-Passwort und Master-Phrase (01.12.2026)
+
+**Befund (`index.html`, Web-App/rApp):**
+- Das Standard-Passwort für `Satoramy` und `RFOF-NETWORK` und die Master-Phrase standen im Klartext im öffentlichen Code. Ein Login damit ergab Rolle `ADMIN`.
+- Die Master-Phrase wurde für eingeloggte Creator zusätzlich im Klartext im UI angezeigt.
+- "Registrieren als Satoramy" überschrieb das Creator-Passwort jederzeit, also konnte jeder sich selbst zum ADMIN machen.
+- Dasselbe Passwort steht auch in den Android-Dateien (`app/src/...`, u. a. `AuthDialog.kt`, `WalletRepository.kt`, `AuthManager.kt`, Tests). **Nach der Regel "Play-Store-Dateien unberührt" wurden sie nicht geändert.**
+
+**Lösung (baut auf dem vorhandenen Ablauf "Registrieren → Satoramy" auf):**
+- Beide Werte sind aus dem Code entfernt und gelten als widerrufen, weil sie in der Git-Historie sichtbar bleiben.
+- Beim Laden werden gespeicherte Altwerte (`satoramy_pw_hash`, `registered_users`) über ihre Hashes erkannt und entfernt.
+- Das Creator-Passwort kann nur noch **einmal** gesetzt werden, danach ist ein Überschreiben gesperrt.
+- Login ohne gesetztes Passwort zeigt einen Hinweis.
+
+**Browser-Test:** Altwerte entfernt. Alter PW-, Phrase- und RFOF-Login → `GUEST`. Registrierung → `ADMIN`. Überschreib-Versuch blockiert. Neues PW für Satoramy und RFOF-NETWORK → `ADMIN`. Angreifer-PW abgelehnt. Keine JS-Fehler.
+
+**Stand:** Commit `8d96d5f` auf Branch `v0/remove-admin-secrets`, **nur lokal im v0-Workspace**. Der Push schlug fehl mit `403 Permission ... denied`. Die v0-GitHub-App hat aktuell keine Schreibrechte für PRAI-MTK-NEC. Sobald sie freigegeben ist, kann der Agent den Branch pushen und den PR eröffnen.
+
+**Grenze:** Der Schutz bleibt rein clientseitig (localStorage). Echte Absicherung braucht die Server-Prüfung aus Lücke A/B.
+
 ## 7. Offene Punkte (in dieser Reihenfolge)
 
 Der Nutzer muss:
@@ -175,10 +195,11 @@ Der Nutzer muss:
 3. Die v0-GitHub-App für **TON-Coin** und **rfof-network.github.ton** freigeben (github.com/apps/v0 → Configure).
 4. github.ton PR #14: **"Approve and run workflows"** klicken und mergen.
 5. Cloudflare: das Build-Log öffnen und die Einstellungen nach Abschnitt 8.5 setzen (oder die Integration trennen).
+5a. Der v0-GitHub-App wieder **Schreibrechte für PRAI-MTK-NEC** geben (github.com/apps/v0 → Configure → Repository access).
 
 Danach kann der Agent:
 6. Den TON-Coin-Fix `5210f41` als PR pushen.
-7. Mit Freigabe das Admin-Passwort und die Master-Phrase aus PRAI-MTK-NEC entfernen.
+7. PRAI-MTK-NEC-Fix `8d96d5f` (Abschnitt 9) pushen und als PR öffnen. Code und Test sind fertig.
 8. Mit Freigabe Lücke A (Web-Telegram-Login auf dem Server) und Lücke B (`ton_proof`) in TGRAM schließen.
 9. Den Dependabot-Alarm in TGRAM prüfen.
 10. PR #31 (restliche DeepSec-Fixes) prüfen.
