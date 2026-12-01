@@ -1,9 +1,9 @@
 {
-  "version": 2,
-  "previous": "dc663ce19660ce466d0d86f134a63ce8f55a4a0d32c4fefeb465f0bbd86d2e44",
-  "seal": "c5949d4fbfb5311a08e8b5588695c599fe355cd19b81cff591de7204066d5114",
+  "version": 3,
+  "previous": "c5949d4fbfb5311a08e8b5588695c599fe355cd19b81cff591de7204066d5114",
+  "seal": "bea8dc1a75e91796f8064da64039f2ab56e83f7e822c4194b8f22377f1774de1",
   "hashes": {
-    "api/settings.js": "6dce5d56489f37874e82084d9f4b1f440dc63667782611dcd9f2b6c08b737f57",
+    "api/settings.js": "f3010757b0a63be1fde6a6c6e3a475cd0e56fe2067051ca959d5a2716bfa6bb0",
     "app/index.html#settings-html": "e62cb47168de3852b3ab4182917637249460a011ceefdf2cb874adad29a2570e",
     "app/index.html#settings-js": "084b1215f6f40512630d0e9310f71403aca05d3e2d3ea71a2e26c160a3b112f3"
   }

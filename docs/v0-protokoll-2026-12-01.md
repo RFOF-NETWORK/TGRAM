@@ -191,14 +191,14 @@ Datenbank-Migration Runde 2: `botwallet_seqno_lease`.
   - `RFOF_EBENE\d_` → `RFOF_EBENE\d_(GITHUB_URL|MAIN_DOMAIN|SUBDOMAINS)$`
   - Damit werden nur noch die vorhandenen Env-Namen öffentlich angezeigt, keine beliebigen neuen.
 - **Folge:** Der Check "verify" wird für PR #31 fehlschlagen, bis das Siegel erneuert ist.
-- **Nicht automatisch behoben.** Laut Skript ist `--write` nur in einer vom Owner freigegebenen Änderung erlaubt (gleiches Vorgehen wie in 6a und PR #32).
+- **Behoben nach Owner-Freigabe (01.12.2026):** `node scripts/settings-lock.js --write` ausgeführt (gleiches Vorgehen wie PR #32). Neues Siegel `bea8dc1a75e91796f8064da64039f2ab56e83f7e822c4194b8f22377f1774de1`; `--check` meldet "Settings lock intact".
 
 ### 8.6 Nicht getestet
 - `ton_proof` mit einer echten Wallet (nur Syntax und Modulladen geprüft).
 - DeepSec wurde nach den Fixes aus Runde 2 nicht erneut ausgeführt.
 
 ### 8.7 Offene Punkte aus diesem Abschnitt (ergänzen Abschnitt 7)
-1. Owner: Siegel für `api/settings.js` freigeben (`node scripts/settings-lock.js --write`), danach PR #31 mergen.
+1. Erledigt: Siegel für `api/settings.js` nach Owner-Freigabe erneuert; PR #31 auf Owner-Anweisung gemergt.
 2. Nutzer mit schon verbundener Wallet müssen sie **einmal neu verbinden**, damit ein `ton_proof` entsteht.
 3. Owner: Mainnet-Deploy des Vaults (oder des AXF-Minters) ausdrücklich freigeben.
 4. Punkt 7 aus Abschnitt 7 (Lücke B, `ton_proof`) ist mit PR #31 im Code erledigt. Lücke A (Web-Telegram-Login) bleibt offen.
