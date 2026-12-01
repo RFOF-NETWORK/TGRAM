@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/api/public-config", "destination": "/api/settings?__route=public-config" }
+  ]
+}
