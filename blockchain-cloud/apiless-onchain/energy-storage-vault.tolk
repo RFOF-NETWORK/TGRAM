@@ -1,4 +1,4 @@
-tolk 0.6
+tolk 1.4
 
 const OP_STORE_DATA = 0x53544f52;
 const OP_LINK_BAG_ID = 0x42414749;
@@ -27,7 +27,7 @@ fun onInternalMessage(myBalance: int, msgValue: int, inMsgFull: cell, inMsgBody:
     }
     var msgCs = inMsgFull.beginParse();
     val flags = msgCs.loadUint(4);
-    if (flags & 1) {
+    if ((flags & 1) != 0) {
         return;
     }
     val sender = msgCs.loadAddress();

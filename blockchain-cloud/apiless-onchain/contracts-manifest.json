@@ -18,7 +18,13 @@
     },
     "dex": { "type": "AMM Liquidity Pool", "settlement": "on-chain-boc" },
     "launchpad": { "type": "Fairlaunch & Vesting Contract", "settlement": "on-chain-boc" },
-    "energyVault": { "type": "Gasless c4 Cell + TON Storage Bag-ID Vault" },
+    "energyVault": {
+      "type": "Gasless c4 Cell + TON Storage Bag-ID Vault",
+      "compiler": "tolk 1.4.0",
+      "source": "energy-storage-vault.tolk",
+      "codeHash": "BF54879AF31681B342E0D99A936511652F695A394A838E21F773996FD3F9CF32",
+      "status": "compiled, sandbox-tested (13/13), not deployed"
+    },
     "wallet": { "standard": "Wallet V4R2 / W5 + TonConnect 2.0" }
   }
 }
