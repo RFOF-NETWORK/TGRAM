@@ -21,6 +21,7 @@ async function tg(method, body) {
 }
 
 const MAX_TEXT = 3600;
+const AI_GLOBAL_PER_MIN = 600;
 const fmt = (n) => (n == null ? "-" : Number(n.toFixed(6)).toString());
 
 // Link the latest matching vault payment, or the latest vault transaction as context.
@@ -214,8 +215,8 @@ async function handleCallback(q) {
   if (chatId && String(q.data || "").startsWith("gh:")) return githubCallback(q, chatId);
   if (requester !== String(q.from?.id)) return;
   if (chatId && q.message?.chat?.type !== "private") {
-    const member = await tg("getChatMember", { chat_id: chatId, user_id: q.from.id }).catch(() => null);
-    if (!member || !["administrator", "creator"].includes(member.status)) return;
+    const member = await tg("getChatMember", { chat_id: chatId, user_id: q.from.id }).then((r) => r.json()).catch(() => null);
+    if (!member?.ok || !["administrator", "creator"].includes(member.result?.status)) return;
   }
   if (!chatId || op === "deny" || !NAME_RE.test(name || "")) {
     return tg("editMessageText", { chat_id: chatId, message_id: q.message.message_id, text: "Abgelehnt." });
@@ -421,6 +422,10 @@ async function handle(msg) {
   if (!question) return reply(chatId, "Unbekannter Befehl. /help zeigt alle Befehle.");
   const c = await charge(uid, "ai");
   if (!c.ok) return needCredits(chatId, uid, c);
+  // Global budget brake across all users (no per-user limit); only trips under abuse-level load.
+  if (!(await userdb.rateHit("global", "ai", AI_GLOBAL_PER_MIN, 60))) {
+    return reply(chatId, "Gerade sehr viele Anfragen gleichzeitig. Bitte in einer Minute nochmal.");
+  }
   await tg("sendChatAction", { chat_id: chatId, action: "typing" });
   const extension = await getExtension(uid).catch(() => null);
   const conn = await github.load(uid).catch(() => null);

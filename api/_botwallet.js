@@ -62,23 +62,28 @@ async function signProof(subject) {
   return tx ? { ...tx, msgHash, wallet: wallet.address.toString({ bounceable: false }) } : { hash: null, msgHash, wallet: wallet.address.toString({ bounceable: false }) };
 }
 
-// Seqno slot shared by all instances: one send per SEQNO_SLOT_S window, enforced in Postgres.
-// A reply that cannot get a slot within the wait is delivered without an on-chain proof.
-const SEQNO_SLOT_S = 15;
-const SLOT_WAIT_TRIES = 6;
-async function acquireSeqnoSlot() {
+// Seqno lease shared by all instances in Postgres: held from reading the seqno until the
+// transaction is found (or the lease expires), so two instances never sign the same seqno.
+// A reply that cannot get the lease within the wait is delivered without an on-chain proof.
+const LEASE_NAME = "botwallet_seqno";
+const LEASE_S = 60;
+const LEASE_WAIT_TRIES = 6;
+async function withSeqnoLease(fn) {
   const userdb = require("./_userdb");
-  for (let i = 0; i < SLOT_WAIT_TRIES; i++) {
-    if (await userdb.rateHit("botwallet", "seqno", 1, SEQNO_SLOT_S).catch(() => false)) return true;
+  const holder = require("crypto").randomUUID();
+  for (let i = 0; i < LEASE_WAIT_TRIES; i++) {
+    if (await userdb.takeLease(LEASE_NAME, holder, LEASE_S)) {
+      try { return await fn(); } finally { await userdb.releaseLease(LEASE_NAME, holder); }
+    }
     await sleep(3000);
   }
-  return false;
+  return null;
 }
 
 // Serialized per instance and across instances so two replies never reuse the same seqno.
 function signAIReply(subject) {
   const run = queue
-    .then(async () => ((await acquireSeqnoSlot()) ? signProof(subject) : null))
+    .then(() => withSeqnoLease(() => signProof(subject)))
     .catch((e) => { console.error("bot wallet sign failed", e?.message || e); return null; });
   queue = run.then(() => sleep(500));
   return run;

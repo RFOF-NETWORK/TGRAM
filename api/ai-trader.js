@@ -7,6 +7,10 @@ const { verifyInitData } = require("./extension");
 
 const ALLOWED_ORIGINS = ["https://rfof-network.github.io", "https://tgram-tau.vercel.app"];
 const PAIRS = new Set(["TON", "NEC", "BBC", "AXF"]);
+// Identical candle windows reuse one signal, so repeats never trigger a new AI call.
+const signalCache = new Map();
+const SIGNAL_CACHE_MAX = 200;
+const TRADER_GLOBAL_PER_MIN = 120;
 
 function parseSignal(text) {
   const m = String(text).match(/\{[\s\S]*\}/);
@@ -51,8 +55,17 @@ const handler = async (req, res) => {
     JSON.stringify(candles.map(([t, o, h, l, c]) => [t, +o.toPrecision(6), +h.toPrecision(6), +l.toPrecision(6), +c.toPrecision(6)])) +
     `\nAntworte NUR mit JSON: {"signal":"LONG|SHORT|HOLD","leverage":1-5,"confidence":0-100,"reason":"max 2 Saetze"}. ` +
     `Sei konservativ: bei unklarem Trend HOLD.`;
+  const cacheKey = `${pair}:${candles.length}:${candles[candles.length - 1].join(",")}`;
   try {
-    const result = parseSignal(await askAI(prompt));
+    let result = signalCache.get(cacheKey);
+    if (!result) {
+      if (!(await userdb.rateHit("global", "ai_trader", TRADER_GLOBAL_PER_MIN, 60))) {
+        return res.status(429).json({ error: "busy_try_again" });
+      }
+      result = parseSignal(await askAI(prompt));
+      if (signalCache.size >= SIGNAL_CACHE_MAX) signalCache.delete(signalCache.keys().next().value);
+      signalCache.set(cacheKey, result);
+    }
     await userdb.touchUser(user);
     await userdb.logEvent(user.id, "ai_trade_signal", { chars: result.reason.length, meta: { pair, ...result } });
     return res.status(200).json({ ok: true, pair, ...result });

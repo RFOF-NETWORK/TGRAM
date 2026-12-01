@@ -78,6 +78,20 @@ async function rateHit(subject, bucket, limit, windowSeconds) {
   }
 }
 
+// Exclusive cross-instance lease; only taken when free or expired. Fails closed.
+async function takeLease(name, holder, seconds) {
+  try {
+    return (await rpc("tg_take_lease", { p_name: name, p_holder: holder, p_seconds: seconds })) === true;
+  } catch (e) {
+    console.error("takeLease", e.message);
+    return false;
+  }
+}
+
+async function releaseLease(name, holder) {
+  await rpc("tg_release_lease", { p_name: name, p_holder: holder }).catch((e) => console.error("releaseLease", e.message));
+}
+
 async function chargeCredits(subject, cost, available) {
   return (await rpc("tg_charge_credits", { p_subject: String(subject), p_cost: cost, p_available: available })) === true;
 }
@@ -176,4 +190,4 @@ async function setReferrer(uid, referrerId) {
   return true;
 }
 
-module.exports = { rest, rateHit, chargeCredits, setReferrer, REFERRAL_POINTS, touchUser, logEvent, settleStars, setData, getData, myOverview, deleteMe, isAdmin, adminStats, adminId, saveAutopilotReport, KEY_RE, isReservedKey };
+module.exports = { rest, rateHit, takeLease, releaseLease, chargeCredits, setReferrer, REFERRAL_POINTS, touchUser, logEvent, settleStars, setData, getData, myOverview, deleteMe, isAdmin, adminStats, adminId, saveAutopilotReport, KEY_RE, isReservedKey };
