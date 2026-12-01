@@ -175,6 +175,18 @@ async function verifiedWallet(uid) {
   return text ? rawOf(text) : null;
 }
 
+// A wallet proven outside Telegram resumes the Telegram account that proved the same wallet inside Telegram.
+// Ambiguous links (one wallet on several accounts) resume nothing.
+async function telegramUserForWallet(raw) {
+  const wallet = rawOf(raw);
+  if (!wallet) return null;
+  const userdb = require("./_userdb");
+  const rows = await userdb.rest(`tg_user_data?key=eq.wallet_verified&value->>text=eq.${encodeURIComponent(wallet)}&select=tg_id&limit=2`);
+  if (!Array.isArray(rows) || rows.length !== 1) return null;
+  const [u] = await userdb.rest(`tg_users?tg_id=eq.${Number(rows[0].tg_id)}&select=tg_id,first_name,username`);
+  return u ? { id: Number(u.tg_id), first_name: u.first_name || "", username: u.username || "" } : null;
+}
+
 // /api/tonproof (rewritten to /api/profile?__route=tonproof), used by login.html.
 const ALLOWED_ORIGINS = ["https://rfof-network.github.io", "https://tgram-tau.vercel.app"];
 async function handler(req, res) {
@@ -205,4 +217,4 @@ async function handler(req, res) {
   }
 }
 
-module.exports = { issuePayload, verifyProof, readSession, linkWallet, verifiedWallet, handler, OWNER_DOMAIN };
+module.exports = { issuePayload, verifyProof, readSession, linkWallet, verifiedWallet, telegramUserForWallet, handler, OWNER_DOMAIN };

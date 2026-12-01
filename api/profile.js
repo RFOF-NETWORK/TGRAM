@@ -180,6 +180,10 @@ module.exports = async (req, res) => {
       }
       const out = await tonproof.verifyProof(body.wallet || {});
       if (out.ok && body.initData) await tonproof.linkWallet(out.address, { initData: body.initData });
+      if (out.ok && !body.initData) {
+        const tgUser = await tonproof.telegramUserForWallet(out.address);
+        if (tgUser) out.web = issueWebSession(tgUser);
+      }
       return res.status(out.ok ? 200 : 401).json(out);
     } catch (e) {
       console.error("profile wallet", e.message);

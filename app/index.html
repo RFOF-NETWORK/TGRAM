@@ -921,7 +921,8 @@
     }
     function renderLoginPrompt(note) {
       document.getElementById("tg-status").innerHTML = (note ? esc(note) + " " : "") +
-        'Telegram: <button class="chip" type="button" onclick="webLogin()">Mit Telegram anmelden</button>';
+        'Telegram: <button class="chip" type="button" onclick="webLogin()">Mit Telegram anmelden</button> ' +
+        '<button class="chip" type="button" onclick="startWalletProof()">Mit Wallet-Sitzung fortsetzen</button>';
     }
     function applySessionUser() {
       const u = tgUser();
@@ -2016,6 +2017,10 @@
         const j = await walletApi({ action: 'wallet_verify', wallet: { address: account.address, network: account.chain, walletStateInit: account.walletStateInit, proof }, initData: tgInitData() });
         if (!j.ok) throw new Error(j.error || 'proof_failed');
         localStorage.setItem("tgram_owner_session", j.session);
+        if (j.web && !inTelegram()) {
+          localStorage.setItem(WEB_SESSION_KEY, JSON.stringify({ token: j.web.token, user: j.web.user, exp: j.web.exp }));
+          applySessionUser();
+        }
         await checkOwnerSession();
       } catch (e) {
         document.getElementById("profile-proof").textContent = "Signatur abgelehnt (" + e.message + ")";

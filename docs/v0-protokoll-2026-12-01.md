@@ -233,6 +233,9 @@ Datenbank-Migration Runde 2: `botwallet_seqno_lease`.
 
 - **Problem:** Außerhalb von Telegram gab es keine signierte `initData`, daher zeigten Profil, DB-Daten, KI, Credits und Wallet nichts an.
 - **Lösung (ohne Schema-Änderung):** „Mit Telegram anmelden“ im Browser → Bot-Link `t.me/toncoing_bot?start=web_<hash>` mit Vergleichscode → Bestätigung per Button im Bot (`weblogin_<hash>` in `tg_user_data`, 5 Min., einmalig). Der Browser fragt mit seinem geheimen Wert ab und erhält eine signierte Sitzung `tgw1.…` (30 Tage), die `verifyInitData` überall wie Telegram-initData akzeptiert. Die per ton_proof verknüpfte Wallet (`wallet_verified`) wird als „Sitzung aktiv“ angezeigt.
+- **Parallele Startpunkte:** Dieselbe Sitzung ist über drei Wege erreichbar: (1) Telegram-initData, (2) Bot-Bestätigung, (3) „Mit Wallet-Sitzung fortsetzen“. Beim dritten Weg wird ein ton_proof der Wallet serverseitig geprüft. Ist genau diese Wallet in Telegram mit genau einem TGRAM-Account verknüpft (`wallet_verified`), erhält der Browser dieselbe `tgw1`-Sitzung. Damit sind die DB-Daten in der Settings-Ansicht auch in Chrome/Edge sichtbar. Ist eine Wallet mehrdeutig verknüpft, wird nichts fortgesetzt.
+- **Settings-Lock** wurde für diese vom Owner freigegebene Änderung der Settings-Ansicht neu versiegelt.
+- **TON-Coin Pages:** Die Quelle steht jetzt auf „GitHub Actions“ (`build_type: workflow`), „Deploy GitHub Pages“ ist grün. Damit ist der offene Punkt aus Abschnitt 10 erledigt.
 - **Für Transaktionen im Browser** muss Tonkeeper zusätzlich in diesem Browser verbunden werden (TON Connect speichert pro Browser). Der Owner-Adminmodus bleibt bewusst an ton_proof gebunden.
 - **DeepSec 1:** Jeder ton_proof-Payload ist jetzt nur einmal gültig (`tg_take_lease`, fail-closed).
 - **DeepSec 2:** `oauth_finish` verlangt die Sitzung desselben TGRAM-Accounts, der die Verknüpfung gestartet hat (sonst `wrong_account`, die Nonce bleibt erhalten).
