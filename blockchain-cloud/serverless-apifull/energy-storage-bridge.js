@@ -10,7 +10,8 @@ export function buildEnergyStoragePayload(bagIdHex, ownerWallet) {
 }
 
 export async function checkContractEnergyBalance(contractAddress, apiKey = "") {
-  const url = `https://toncenter.com{contractAddress}`;
+  const url = new URL("/api/v2/getAddressBalance", "https://toncenter.com");
+  url.searchParams.set("address", contractAddress);
   const res = await fetch(url, {
     headers: apiKey ? { "X-API-Key": apiKey } : {}
   });

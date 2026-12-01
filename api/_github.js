@@ -6,7 +6,8 @@ const userdb = require("./_userdb");
 const CLIENT_ID = [process.env.GITHUB_APP_CLIENT_ID, process.env.GITHUB_CLIENT_ID]
   .map((v) => String(v || "").trim())
   .find((v) => /^(Iv1\.|Iv23|Ov23)[A-Za-z0-9]+$/.test(v)) || "";
-const SECRET = process.env.TGRAM_GITHUB_ENC_KEY || process.env.SUPABASE_JWT_SECRET || process.env.TELEGRAM_WEBHOOK_SECRET || "";
+// SUPABASE_JWT_SECRET stays as fallback only because existing tokens were sealed with it.
+const SECRET = process.env.TGRAM_GITHUB_ENC_KEY || process.env.SUPABASE_JWT_SECRET || "";
 const TOKEN_KEY = "_github";
 const PENDING_KEY = "_github_pending";
 const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
