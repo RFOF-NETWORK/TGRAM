@@ -1,0 +1,125 @@
+# v0 Chat-Protokoll / Übergabe (Stand 01.12.2026)
+
+Übergabe-Dokument für einen Folge-Chat, der an derselben App weiterarbeitet.
+Alles hier ist geprüft (Kommandos, Browser, GitHub-API). Nichts ist geschätzt.
+
+## 0. Grundregeln des Auftraggebers (verbindlich)
+
+1. **Keine eigenen neuen Ideen.** TGRAM und PRAI-MTK-NEC dürfen nicht kaputtgemacht oder umgedeutet werden.
+2. Nur herausfiltern: Was ist echt, was ist Fake, was blockiert. Danach **nur Fehler und Blockaden beseitigen**.
+3. **Kein Google Play jetzt.** Die Android-Dateien bleiben unangetastet (für später). Ausgeliefert wird über **GitHub Pages** und als **TGRAM-Extension / rApp** (Telegram Mini App).
+4. Die Workspace-Vorschauen **Primer** und **PRAI-MTK-NEC** sollen erhalten bleiben. **TGRAM** kam als dritte Ansicht dazu.
+5. Arbeit läuft immer auf Feature-Branches mit PR. Kein direkter Push auf `main`.
+
+## 1. Umgebung
+
+| Was | Wert |
+|---|---|
+| v0-Team | `a-iagent` (team_35L5XchtCNtYC0nd7FTzv60C) |
+| Chat-Primärrepo (Starter) | `a-iagent/v0-vercel-and-github-setup-pwi1y1whNW8`, Primer-Template, unverändert |
+| GitHub-Org | `RFOF-NETWORK`, Vercel-CLI angemeldet als `rfof-network` |
+| Telegram-Bot | `@toncoing_bot`, Mini App = `https://rfof-network.github.io/TGRAM/` |
+| TGRAM-Backend | `https://tgram-tau.vercel.app/api/*` (Vercel Functions + Supabase-Tabelle `tg_user_data`) |
+
+Workspace-Vorschauen (registrierte Services):
+
+| Name | Port | Ordner | Kommando |
+|---|---|---|---|
+| Primer | 3000 | `/vercel/share/v0-project` | Next.js-Dev-Server |
+| prai-mtk-nec | 4100 | `/vercel/share/projects/PRAI-MTK-NEC` | statischer Server |
+| tgram-web | 4200 | `/vercel/share/projects/TGRAM` | `python3 -m http.server 4200 --bind 0.0.0.0` |
+
+Schreibrechte der v0-GitHub-App:
+
+| Repo | Lesen | Pushen | Settings/Pages |
+|---|---|---|---|
+| TGRAM | ja | ja | ja |
+| PRAI-MTK-NEC | ja | ja | ja (nach Freigabe) |
+| TON-Coin | ja | **nein (403)** | nein |
+| rfof-network.github.ton | ja | **nein (403)** | nein |
+
+## 2. Chronologie
+
+1. **Vercel-Setup** nach vercel.com/get-started.md: Die CLI ist angemeldet. Plugin und MCP sind in v0 nicht nötig. Ein Vercel-Projekt wurde bewusst nicht angelegt.
+2. **PRAI-MTK-NEC war zuerst nicht sichtbar** (privat, nicht für die v0-App freigegeben). Der Nutzer hat es freigegeben, danach wurde es öffentlich.
+3. **Analyse PRAI-MTK-NEC** (nur gelesen, siehe Abschnitt 4). Die Web-App läuft als Vorschau auf Port 4100.
+4. **GitHub Pages für PRAI-MTK-NEC** wurde nach Nutzerfreigabe per API eingeschaltet (`main`, `/`). Live: https://rfof-network.github.io/PRAI-MTK-NEC/ (200, keine Frame-Sperre).
+5. **TGRAM PR #27** (Branch `v0/prai-mtk-nec-rapp`): https://github.com/RFOF-NETWORK/TGRAM/pull/27
+   - `dbcba24`: Im Browser-Tab gibt es einen Umschalter **Browser | PRAI-MTK-NEC**. Die Seite wird erst bei Klick geladen (Lazy-iframe, Sandbox, "Extern öffnen"), nach dem Muster der vorhandenen TON-Coin- und PRAIAI-Einbettungen. Dazu kommt ein Eintrag in der Ökosystem-Liste.
+   - `9a00fa7`: Bugfix. Der Button "MAJOR im DEX handeln" rief `showTab('trading')` auf, diese View gibt es nicht, deshalb landete man auf Home. Jetzt ruft er `showTab('dex')` auf.
+   - CI: Lint/Test, CodeQL und Verify sind grün. "Workers Builds: tgram" (Cloudflare) schlägt fehl, **aber genauso auf `main`**. Der Fehler bestand schon vorher und kommt nicht vom PR.
+   - Status: **OPEN, mergebar, nicht gemergt.**
+6. **TGRAM als dritte Workspace-Ansicht** (Port 4200) registriert und geprüft.
+7. **Gesamtprüfung TGRAM und Partner-Repos** (siehe Abschnitte 3 und 4).
+8. **TON-Coin-Fix lokal** (Branch `v0/fix-tonconnect-manifest-path`, Commit `5210f41`): Push abgelehnt (403).
+
+## 3. Prüfergebnis TGRAM (alle Views im Browser geöffnet)
+
+- Die Views home, dex, launchpad, browser, staking, mining, tc, stars, docs, verlauf und profil rendern alle ohne JS-Fehler.
+- Funktionen, die `Telegram.WebApp.initData` brauchen (KI-Trader, Profil, Launches, Paper-Trading, Extension-Settings), zeigen außerhalb von Telegram absichtlich "Nur in Telegram".
+- **TON-Coin-dApp-Tab ist leer**, weil https://rfof-network.github.io/TON-Coin/ eine 404 liefert (siehe Abschnitt 4).
+- Dependabot meldet in TGRAM 1 Schwachstelle mit Schweregrad "high": https://github.com/RFOF-NETWORK/TGRAM/security/dependabot/1
+
+## 4. Login-Systeme und Fehler pro Repo
+
+### TGRAM (Kern: Browser-Hub, einziges echtes Backend)
+- **Telegram Mini App:** `api/extension.js → verifyInitData()` prüft die HMAC-Signatur (Schlüssel `WebAppData` + Bot-Token) und `auth_date`. Die **Telegram-ID ist der Kontoanker.**
+- **GitHub, Google, Microsoft:** `api/profile.js`, über Supabase Auth. Eine Einmal-Nonce (`oauth_<nonce>`, 10 Minuten gültig) ist an die verifizierte tg_id gebunden. Das Ergebnis steht in `tg_user_data` unter dem Key `identities`. **Sauber gelöst.**
+- **Lücke A, Telegram-Login-Widget im Web:** `auth-callback.html` legt die Widget-Parameter nur in `sessionStorage` ab und prüft sie **nicht auf dem Server**. Die API akzeptiert nur `initData`, deshalb haben Web-Besucher keine Server-Sitzung. Nötig: serverseitige Prüfung. Das Widget nutzt einen anderen Algorithmus als die Mini App: `secret = SHA256(bot_token)`, HMAC über den data-check-string. Danach wird ein eigenes Session-Token ausgestellt.
+- **Lücke B, TON Connect:** Die Wallet ist nur im Client verbunden. Es fehlt die `ton_proof`-Prüfung auf dem Server, die die Wallet-Adresse an die tg_id bindet.
+- TON-Connect-Manifest: `origin + "/TGRAM/tonconnect-manifest.json"`, für Pages korrekt.
+
+### PRAI-MTK-NEC (Kern: Arena / rApp Center; Web = eine einzige `index.html`)
+- Konten, Wallets, Guthaben und Buchungen liegen **nur im `localStorage`** (`registered_users`, `current_user`, `wallet_balances` …). Es gibt keinen Server, kein Telegram und kein TON Connect.
+- Die Logins über Google, Microsoft, GitHub und Firebase sind nur Formulare: Eingaben werden ungeprüft übernommen. Mit `RFOF-NETWORK` oder `rfof236286@gmail.com` wird man sofort Admin.
+- **Kritisch:** Das Admin-Standardpasswort `SatoramyAdmin2026!` steht im öffentlichen Code (ca. Zeile 1943) und gilt als kompromittiert. Auch die Master-Phrase steht im Klartext. **Noch nicht entfernt** (wartet auf Freigabe).
+- Weitere Fake-Werte: Tx-Hashes und Notar-Nummern werden zufällig erzeugt, "VALIDATED_ON_CHAIN" ist fester Text, die Kurse sind fest eingetragen (Swap-Vorschau rechnet ETH mit 5250, die Ausführung mit 2850), Alchemy nutzt `DEMO_KEY`, und "APK herunterladen" führt zu 0 Releases.
+- Echt: Navigation, 28 Kategorien, 8 Perspektiven, IBAN-Prüfung (Mod-97), SHA-256, Auslesen der MetaMask-Adresse (ohne Signaturprüfung).
+- In der Einbettung sind einige Icons leere Kästchen. Das liegt an PRAI-MTK-NEC selbst (Icon-Schrift lädt nicht), nicht an TGRAM. Bewusst nicht geändert.
+- Die Android-App (Kotlin/Compose, Play Services, Firebase) bleibt unangetastet.
+
+### rfof-network.github.ton (Kern: fest eingebaute JSON/Cell-Logik, off-chain)
+- `auth.js`: Registrierung und Login nur im Client (Passwort doppelt gehasht, im `localStorage`).
+- Die GitHub-, Google- und Microsoft-Buttons sind laut `OAUTH2-SETUP.md` ein **Demo-Modus**, der Callback wird simuliert. Es gibt kein Backend für den Token-Tausch.
+- Live-Daten kommen nur von CoinGecko (BTC/ETH).
+- Letzter Commit 19.08.2026. Pages wurde am 28.11. neu gebaut.
+- **PR #14** ("Stop inline module validation at its closing script tag") ist seit dem 08.11. mergebar. Die Copilot-Workflows stehen auf `action_required`. Ein Mensch muss "Approve and run workflows" klicken.
+
+### TON-Coin (Kern: on-chain, TON Connect + STON.fi, Vite/React)
+- **Pages 404:** `pages.yml` (Actions-Deploy) war am 22.11. erfolgreich, aber Settings → Pages → Source steht auf "Deploy from a branch" (legacy). **Fix (nur Admin):** Source auf **GitHub Actions** stellen und dann den Workflow neu starten.
+- **Manifest-Bug:** `src/main.tsx` lud `origin + "/tonconnect-manifest.json"`, das ergibt auf Pages eine 404. Fix lokal: `` `${window.location.origin}${import.meta.env.BASE_URL}tonconnect-manifest.json` ``. Tests und Build sind grün, das Bundle referenziert `/TON-Coin/tonconnect-manifest.json`. **Nicht gepusht (403).**
+
+## 5. Zielbild "eine Sitzung, egal aus welcher Richtung"
+
+Anker ist das TGRAM-Backend (tg_id in Supabase `tg_user_data`).
+
+| Einstieg | Status | Nächster Schritt |
+|---|---|---|
+| Telegram Mini App (initData) | fertig | – |
+| GitHub, Google, Microsoft | fertig (Nonce-Bindung) | – |
+| Telegram-Login-Widget (Web) | Lücke A | Serverprüfung, dann Session-Token ausstellen |
+| TON Connect | Lücke B | `ton_proof` auf dem Server prüfen, Adresse an tg_id binden |
+| PRAI-MTK-NEC, github.ton | getrennt (localStorage) | Login gegen die TGRAM-API statt localStorage. **Ändert diese Apps, nur mit Freigabe.** |
+
+Lücke A und B lassen sich auf dem vorhandenen Nonce-Mechanismus aus `api/profile.js` aufbauen.
+
+## 6. Fachliche Klarstellungen
+
+- Gram ist der ursprüngliche Name von Toncoin, es ist dieselbe Blockchain und dieselbe Coin. 1 TON = 10^9 nanoTON. Eine Einheit "gramTON" gibt es nicht. "Cells" sind das Datenformat von TON, keine Währung.
+- AXF ist ein Jetton (TEP-74) und auf dem DEX handelbar, sobald es einen Pool gibt. MTK in PRAI-MTK-NEC ist nur eine Zahl im localStorage und nicht on-chain. Damit "MTK über AXF" handelbar wird, braucht es eine Server-Buchung oder einen Mint-/Bridge-Vertrag.
+- Ein "Letztes Update vor X Sekunden" entsteht nur durch echte, gemergte Commits. Leere Commits nur für das Datum wurden bewusst nicht gemacht.
+
+## 7. Offene Punkte (in dieser Reihenfolge)
+
+Der Nutzer muss:
+1. TGRAM **PR #27 mergen**.
+2. TON-Coin: Settings → Pages → Source auf **GitHub Actions** stellen.
+3. Die v0-GitHub-App für **TON-Coin** und **rfof-network.github.ton** freigeben (github.com/apps/v0 → Configure).
+4. github.ton PR #14: **"Approve and run workflows"** klicken und mergen.
+
+Danach kann der Agent:
+5. Den TON-Coin-Fix `5210f41` als PR pushen.
+6. Mit Freigabe das Admin-Passwort und die Master-Phrase aus PRAI-MTK-NEC entfernen.
+7. Mit Freigabe Lücke A (Web-Telegram-Login auf dem Server) und Lücke B (`ton_proof`) in TGRAM schließen.
+8. Den Dependabot-Alarm in TGRAM prüfen.
+9. Den Cloudflare-Fehler "Workers Builds: tgram" untersuchen (besteht schon auf `main`).
