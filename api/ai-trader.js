@@ -21,8 +21,7 @@ function parseSignal(text) {
   }
 }
 
-module.exports = async (req, res) => {
-  if (req.headers["x-vercel-oidc-token"]) process.env.VERCEL_OIDC_TOKEN = req.headers["x-vercel-oidc-token"];
+const handler = async (req, res) => {
   const origin = req.headers.origin || "";
   if (ALLOWED_ORIGINS.includes(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Vary", "Origin");
@@ -39,6 +38,7 @@ module.exports = async (req, res) => {
   }
   const user = verifyInitData(String(body.initData || ""));
   if (!user?.id) return res.status(401).json({ error: "telegram_login_required" });
+  if (!(await userdb.rateHit(`tg:${user.id}`, "ai_trader", 20, 600))) return res.status(429).json({ error: "rate_limited" });
   const pair = String(body.pair || "").toUpperCase();
   if (!PAIRS.has(pair)) return res.status(400).json({ error: "unknown_pair" });
   const candles = (Array.isArray(body.candles) ? body.candles : [])
@@ -62,3 +62,5 @@ module.exports = async (req, res) => {
     return res.status(502).json({ error: "ai_failed" });
   }
 };
+
+module.exports = (req, res) => require("./_economy").withRequest(req, () => handler(req, res));

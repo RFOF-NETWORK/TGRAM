@@ -2339,7 +2339,53 @@
       file: { d: '/file pfad [frage] – Datei aus Repo', run: a => loadRepoFile(a) },
       cmd: { d: '/cmd add|remove|list name [prompt]', run: a => manageCmd(a) },
       clear: { d: 'Chat leeren', run: () => { document.getElementById('tc-log').innerHTML = ''; } },
+      credits: { d: 'Credits anzeigen (wie /balance im Bot)', run: a => botCmd('credits', a) },
+      buy: { d: 'TON/NEC/BBC/AXF an die Extension-Wallet', run: a => botCmd('buy', a) },
+      price: { d: 'Gebühren & Preise', run: a => botCmd('price', a) },
+      kosten: { d: '/kosten <text> – Cell → TON → Gram → AXF → Stars', run: a => botCmd('kosten', a) },
+      stars: { d: '/stars <n> – Credits mit Telegram Stars kaufen', run: a => botCmd('stars', a) },
+      axf: { d: '/axf <n> – AXF mit Stars kaufen, /axf zeigt deinen Stand', run: a => botCmd('axf', a) },
+      meinedaten: { d: 'Deine eigene Datenbank', run: a => botCmd('meinedaten', a) },
+      speichern: { d: '/speichern <name> <text>', run: a => botCmd('speichern', a) },
+      laden: { d: '/laden <name>', run: a => botCmd('laden', a) },
+      loeschen: { d: 'Alle eigenen Daten löschen', run: a => botCmd('loeschen', a) },
+      admin: { d: 'Admin-Übersicht', run: a => botCmd('admin', a) },
+      settings: { d: 'Settings-Cluster (nur Admin)', run: a => botCmd('settings', a) },
+      ask: { d: '/ask <Frage> – TGRAM KI', run: a => a ? askAI(a) : say('bot', 'Nutzung: /ask <Frage>') },
+      app: { d: 'Home öffnen', run: () => showTab('home') },
     };
+
+    async function botCmd(command, arg) {
+      const pending = say('bot', '...');
+      try {
+        const res = await fetch(TGRAM_API, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ kind: 'bot', command, arg, subject: creditSubject() || 'guest', initData: window.Telegram?.WebApp?.initData || '' }),
+        });
+        const d = await res.json();
+        pending.innerHTML = renderMsg(d.text || d.error || 'Keine Antwort.');
+        const links = (d.links || []).filter(l => /^https:\/\//.test(l.url));
+        if (d.invoice) links.unshift({ text: 'Mit Stars bezahlen', url: d.invoice, invoice: true });
+        if (links.length) {
+          const row = document.createElement('div');
+          links.forEach(l => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'chip'; b.textContent = l.text;
+            b.onclick = () => {
+              const wa = window.Telegram?.WebApp;
+              if (l.invoice && wa?.openInvoice) return wa.openInvoice(l.url, s => { if (s === 'paid') { say('sys', 'Bezahlt.'); refreshCredits(); } });
+              if (wa?.openTelegramLink && /^https:\/\/t\.me\//.test(l.url)) return wa.openTelegramLink(l.url);
+              if (wa?.openLink) return wa.openLink(l.url);
+              window.open(l.url, '_blank', 'noopener');
+            };
+            row.appendChild(b);
+          });
+          pending.appendChild(row);
+        }
+        pending.insertAdjacentHTML('beforeend', txFooterHtml(d.tx));
+      } catch (e) { pending.textContent = 'Verbindungsfehler zum Serverless Proxy.'; }
+    }
 
     function renderMsg(text) {
       return esc(text).replace(/```(\w*)\n?([\s\S]*?)```/g, (_, l, c) => `<pre><code>${c}</code></pre>`).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
