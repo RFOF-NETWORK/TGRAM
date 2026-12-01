@@ -42,7 +42,8 @@ async function runBotCommand(name, arg, { subject, user }) {
     return { text: cells.formatChain(cells.chain(arg)) };
   }
   if (name === "credits") {
-    const b = await balance(uid || subject);
+    if (!uid) return { text: "/credits braucht deinen Telegram-Account. Oeffne die Mini App ueber @toncoing_bot." };
+    const b = await balance(uid);
     return { text: `Credits: ${b.available} verfuegbar (bezahlt ${b.paid}, verbraucht ${b.used}).` };
   }
   if (name === "buy") {
@@ -106,7 +107,7 @@ async function runBotCommand(name, arg, { subject, user }) {
   if (name === "speichern") {
     const [key, ...val] = arg.split(" ");
     const k = (key || "").toLowerCase();
-    if (!userdb.KEY_RE.test(k) || k.startsWith("_") || !val.join(" ").trim()) {
+    if (!userdb.KEY_RE.test(k) || k.startsWith("_") || userdb.isReservedKey(k) || !val.join(" ").trim()) {
       return { text: "Nutzung: /speichern <name> <text> (name: a-z, 0-9, _ -, nicht mit _ beginnen)" };
     }
     await userdb.setData(uid, k, val.join(" ").trim());

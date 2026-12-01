@@ -3,7 +3,6 @@
 const { PRICING, balance, charge, paymentLink, askAI, VAULT, ledger, explorerLinks, accountLinks } = require("./_economy");
 const { COMMANDS, runBotCommand } = require("./_botcmds");
 const { verifyInitData } = require("./extension");
-const { rateHit } = require("./_userdb");
 
 // Latest real on-chain transaction of the subject for the explorer footer.
 async function txInfo(subject) {
@@ -24,6 +23,11 @@ const handler = async (req, res) => {
   if (req.method === "GET") {
     const subject = String(req.query?.subject || "").slice(0, 128);
     if (!subject) return res.status(200).json({ pricing: PRICING });
+    // Telegram-ID balances belong to that user only; wallet subjects mirror public chain data.
+    if (/^\d+$/.test(subject)) {
+      const viewer = verifyInitData(String(req.query?.initData || ""));
+      if (!viewer || String(viewer.id) !== subject) return res.status(200).json({ pricing: PRICING });
+    }
     return res.status(200).json({ pricing: PRICING, ...(await balance(subject)), pay: await paymentLink(subject) });
   }
   if (req.method !== "POST") return res.status(405).end();
@@ -35,17 +39,16 @@ const handler = async (req, res) => {
     return res.status(400).json({ error: "invalid_json" });
   }
   const user = verifyInitData(String(body.initData || ""));
-  // A verified Telegram user is always charged as themselves; the client cannot pick a foreign subject.
-  const subject = user ? String(user.id) : String(body.subject || "").slice(0, 128);
+  // Secure environment: a verified Telegram user acts only as themselves, without limits.
+  // Unsafe environment: unverified callers get an isolated guest subject, never a client-chosen one,
+  // and no access to paid server keys.
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
-  if (!(await rateHit(user ? `tg:${user.id}` : `ip:${ip}`, "copilot", user ? 60 : 20, 600))) {
-    return res.status(429).json({ error: "rate_limited" });
-  }
+  const subject = user ? String(user.id) : `guest:${ip}`.slice(0, 128);
   if (body.kind === "bot") {
     const name = String(body.command || "").toLowerCase();
     if (!COMMANDS.includes(name)) return res.status(400).json({ error: "unknown_command" });
     try {
-      const out = await runBotCommand(name, String(body.arg || "").slice(0, 3600), { subject: subject || "guest", user });
+      const out = await runBotCommand(name, String(body.arg || "").slice(0, 3600), { subject, user });
       return res.status(200).json({ ok: true, ...out, tx: await txInfo(subject) });
     } catch (e) {
       console.error("bot command", name, e.message);
@@ -60,7 +63,7 @@ const handler = async (req, res) => {
   if (!c.ok) return res.status(402).json({ error: "insufficient_credits", ...c, pay: await paymentLink(subject) });
   if (kind !== "ai") return res.status(200).json({ ok: true, ...c });
   if (!prompt) return res.status(400).json({ error: "prompt_required" });
-  const [answer, tx] = await Promise.all([askAI(prompt), txInfo(subject)]);
+  const [answer, tx] = await Promise.all([askAI(prompt, null, { guest: !user }), user ? txInfo(subject) : null]);
   return res.status(200).json({ ok: true, answer, tx, ...c });
 };
 

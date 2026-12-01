@@ -1159,6 +1159,14 @@
       try {
         const sb = await loadSupabase();
         if (q.get('oauth')) {
+          const peek = await (await fetch(PROFILE_API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'oauth_peek', nonce }) })).json();
+          if (!peek.ok) throw new Error('Link ungültig oder abgelaufen.');
+          if (!confirm(`Diesen Login mit dem TGRAM-Account ${peek.account} verknüpfen? Nur bestätigen, wenn das dein eigener Account ist.`)) {
+            history.replaceState(null, '', location.pathname);
+            status.textContent = 'Verknüpfung abgebrochen.';
+            return;
+          }
+          sessionStorage.setItem('tgram_oauth_nonce', nonce);
           status.textContent = 'Weiterleitung zum Anbieter…';
           const redirectTo = `${location.origin}${location.pathname}?oauth_done=1&n=${nonce}`;
           const { error } = await sb.auth.signInWithOAuth({ provider: q.get('oauth'), options: { redirectTo } });
@@ -1166,6 +1174,9 @@
           return;
         }
         if (q.get('oauth_done')) {
+          const started = sessionStorage.getItem('tgram_oauth_nonce');
+          sessionStorage.removeItem('tgram_oauth_nonce');
+          if (started !== nonce) throw new Error('Login wurde nicht in diesem Browser gestartet.');
           status.textContent = 'Prüfe Login…';
           const { data } = await sb.auth.getSession();
           const token = data?.session?.access_token;
@@ -1341,7 +1352,7 @@
       const s = creditSubject();
       if (!s) { el.textContent = "verbinden..."; return; }
       try {
-        const d = await (await fetch(TGRAM_API + "?subject=" + encodeURIComponent(s))).json();
+        const d = await (await fetch(TGRAM_API + "?subject=" + encodeURIComponent(s) + "&initData=" + encodeURIComponent(window.Telegram?.WebApp?.initData || ''))).json();
         el.innerHTML = d.pay ? `${esc(d.available)} <a href="${esc(d.pay)}" style="color:var(--primary)">aufladen</a>` : esc(d.available);
       } catch (e) { el.textContent = "offline"; }
     }
@@ -1932,7 +1943,7 @@
     async function verifyWalletProof(account, proof) {
       document.getElementById("profile-proof").textContent = "prüfe Signatur …";
       try {
-        const j = await walletApi({ action: 'wallet_verify', wallet: { address: account.address, network: account.chain, walletStateInit: account.walletStateInit, proof } });
+        const j = await walletApi({ action: 'wallet_verify', wallet: { address: account.address, network: account.chain, walletStateInit: account.walletStateInit, proof }, initData: (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || '' });
         if (!j.ok) throw new Error(j.error || 'proof_failed');
         localStorage.setItem("tgram_owner_session", j.session);
         await checkOwnerSession();
@@ -1992,7 +2003,7 @@
         yes.hidden = true;
         let res;
         try {
-          const r = await fetch(API_BASE + '/preflight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: userAddress, messages: tx.messages, mode }) });
+          const r = await fetch(API_BASE + '/preflight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: userAddress, messages: tx.messages, mode, initData: window.Telegram?.WebApp?.initData || '' }) });
           res = await r.json();
         } catch (e) {
           res = { ok: false, checks: [{ name: 'Simulation erreichbar', ok: false, detail: 'Keine Verbindung zur Prüfung. Zur Sicherheit blockiert.' }] };
@@ -2231,11 +2242,11 @@
       loadMajor();
       const bal = document.getElementById('mts-balance'), list = document.getElementById('mts-list');
       try {
-        const r = await fetch(API_BASE + '/stars');
+        const r = await fetch(API_BASE + '/stars', { headers: { 'x-telegram-init-data': window.Telegram?.WebApp?.initData || '' } });
         const j = await r.json();
         if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
         bal.textContent = j.balance + ' Stars';
-        document.getElementById('mts-earned').textContent = `Eingegangen (letzte ${j.transactions.length} Buchungen): ${j.earned} Stars`;
+        document.getElementById('mts-earned').textContent = `Eingegangen (letzte 50 Buchungen): ${j.earned} Stars`;
         list.innerHTML = j.transactions.length ? j.transactions.map(t => `<div class="check-row"><span>${new Date(t.date * 1000).toLocaleString('de-DE')} · ${esc(t.partner)}</span><span class="st ${t.direction === 'in' ? 'ok' : 'bad'}">${t.direction === 'in' ? '+' : '−'}${t.amount}</span></div>`).join('') : '<p class="muted">Noch keine Stars-Buchungen beim Bot.</p>';
       } catch (e) {
         bal.textContent = '–';
@@ -2563,7 +2574,7 @@
         const res = await fetch(TGRAM_API, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ subject: creditSubject() || 'guest', prompt: (ctx + prompt).slice(0, 4000), kind: 'ai' }),
+          body: JSON.stringify({ subject: creditSubject() || 'guest', prompt: (ctx + prompt).slice(0, 4000), kind: 'ai', initData: window.Telegram?.WebApp?.initData || '' }),
         });
         const d = await res.json();
         const answer = d.answer || d.error || 'Keine Antwort.';

@@ -6,29 +6,51 @@ export interface TgramDualStackConfig {
   ownerRawPrefix: string; // "0:e4fb51"
   isDashboardScreen2: boolean; // Screen 1 = false
   onOwnerVerified: (rawAddress: string) => void;
+  tonProofUrl?: string;
 }
 
+const DEFAULT_TONPROOF_URL = 'https://tgram-tau.vercel.app/api/tonproof';
+
 export function initParallelTonConnect(config: TgramDualStackConfig) {
+  const tonProofUrl = config.tonProofUrl || DEFAULT_TONPROOF_URL;
   const tonConnectUI = new TonConnectUI({
     manifestUrl: config.manifestUrl,
     ...(config.isDashboardScreen2 ? { buttonRootId: 'tgram-dual-wallet-slot' } : {})
   });
 
-  tonConnectUI.setConnectRequestParameters({
-    state: 'ready',
-    value: { tonProof: `rfof-tgram-auth-${Date.now()}` }
-  });
-
-  tonConnectUI.onStatusChange((wallet) => {
-    if (!wallet) return;
-    const connectedRaw = wallet.account.address;
-    if (connectedRaw.toLowerCase().startsWith(config.ownerRawPrefix.toLowerCase())) {
-      config.onOwnerVerified(connectedRaw);
+  // The payload is issued and later checked by the server, so the proof cannot be forged client-side.
+  async function requestProof() {
+    tonConnectUI.setConnectRequestParameters({ state: 'loading' });
+    try {
+      const { payload } = await (await fetch(tonProofUrl)).json();
+      tonConnectUI.setConnectRequestParameters(payload ? { state: 'ready', value: { tonProof: payload } } : null);
+    } catch {
+      tonConnectUI.setConnectRequestParameters(null);
     }
+  }
+  if (!tonConnectUI.connected) requestProof();
+
+  tonConnectUI.onStatusChange(async (wallet) => {
+    if (!wallet) { requestProof(); return; }
+    const tp = wallet.connectItems?.tonProof;
+    if (!tp || !('proof' in tp)) return;
+    try {
+      const r = await fetch(tonProofUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ account: wallet.account, proof: tp.proof })
+      });
+      const d = await r.json();
+      if (r.ok && d.owner === true && typeof d.address === 'string') config.onOwnerVerified(d.address);
+    } catch {}
   });
 
   async function sendParallelTonTransfer(amountTon: number) {
-    const nanoTon = Math.floor(amountTon * 1e9).toString();
+    if (typeof amountTon !== 'number' || !Number.isFinite(amountTon) || amountTon <= 0 || amountTon > 1_000_000) {
+      throw new Error('Ungueltiger TON-Betrag');
+    }
+    const nanoTon = BigInt(Math.round(amountTon * 1e9)).toString();
+    if (nanoTon === '0') throw new Error('Ungueltiger TON-Betrag');
     return await tonConnectUI.sendTransaction({
       validUntil: Math.floor(Date.now() / 1000) + 300,
       messages: [{ address: config.vaultAddress, amount: nanoTon }]

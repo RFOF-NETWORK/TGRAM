@@ -128,4 +128,75 @@ function readSession(token) {
   }
 }
 
-module.exports = { issuePayload, verifyProof, readSession, OWNER_DOMAIN };
+// A proven wallet is stored for the Telegram user (initData) and/or the Supabase profile (accessToken).
+// Only this server path writes ton_address; the profiles trigger rejects every other writer.
+async function supabaseUserId(accessToken) {
+  const base = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anon = process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!base || !anon || !accessToken) return null;
+  const r = await fetch(`${base}/auth/v1/user`, { headers: { apikey: anon, authorization: `Bearer ${accessToken}` } });
+  if (!r.ok) return null;
+  const u = await r.json();
+  return typeof u?.id === "string" ? u.id : null;
+}
+
+async function linkWallet(raw, { initData, accessToken } = {}) {
+  const userdb = require("./_userdb");
+  const { verifyInitData } = require("./extension");
+  const tgUser = initData ? verifyInitData(String(initData)) : null;
+  if (tgUser?.id) {
+    await userdb.touchUser(tgUser);
+    await userdb.setData(tgUser.id, "wallet_verified", raw);
+  }
+  if (accessToken) {
+    const uid = await supabaseUserId(String(accessToken));
+    if (!uid) return { ok: false, status: 401, error: "login_required" };
+    try {
+      await userdb.rest("profiles?on_conflict=id", { method: "POST", prefer: "resolution=merge-duplicates", body: { id: uid, ton_address: raw } });
+    } catch (e) {
+      return { ok: false, status: 409, error: String(e.message).includes("409") ? "wallet_taken" : "link_failed" };
+    }
+  }
+  return { ok: true };
+}
+
+const rawOf = a => { try { return Address.parse(String(a || "")).toRawString().toLowerCase(); } catch { return ""; } };
+
+async function verifiedWallet(uid) {
+  const userdb = require("./_userdb");
+  const v = await userdb.getData(uid, "wallet_verified").catch(() => null);
+  const text = v?.value?.text;
+  return text ? rawOf(text) : null;
+}
+
+// /api/tonproof (rewritten to /api/profile?__route=tonproof), used by login.html.
+const ALLOWED_ORIGINS = ["https://rfof-network.github.io", "https://tgram-tau.vercel.app"];
+async function handler(req, res) {
+  const origin = req.headers.origin || "";
+  if (ALLOWED_ORIGINS.includes(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Headers", "content-type");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method === "OPTIONS") return res.status(204).end();
+  if (req.method === "GET") return res.status(200).json({ payload: issuePayload() });
+  if (req.method !== "POST") return res.status(405).end();
+
+  let body;
+  try { body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {}; }
+  catch { return res.status(400).json({ error: "invalid_json" }); }
+
+  try {
+    const account = body.account || {};
+    const out = await verifyProof({ address: account.address, network: account.chain, walletStateInit: account.walletStateInit, proof: body.proof });
+    if (!out.ok) return res.status(401).json({ error: "ton_proof_invalid", reason: out.error });
+    const link = await linkWallet(out.address, body);
+    if (!link.ok) return res.status(link.status).json({ error: link.error });
+    return res.status(200).json({ ok: true, address: out.address, owner: out.role === "owner" });
+  } catch (e) {
+    console.error("tonproof", e.message);
+    return res.status(500).json({ error: "tonproof_failed" });
+  }
+}
+
+module.exports = { issuePayload, verifyProof, readSession, linkWallet, verifiedWallet, handler, OWNER_DOMAIN };

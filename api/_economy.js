@@ -79,6 +79,12 @@ const explorerLinks = (hash) => {
 const accountLinks = (address) =>
   address ? { tonviewer: `https://tonviewer.com/${address}`, tonscan: `https://tonscan.org/address/${address}` } : null;
 
+// Only jetton masters listed in TGRAM_CREDIT_JETTONS (comma-separated) buy credits;
+// anyone can mint a worthless jetton, so unlisted ones never count.
+const rawAddress = (a) => {
+  try { return require("@ton/core").Address.parse(String(a || "")).toRawString().toLowerCase(); } catch { return ""; }
+};
+const CREDIT_JETTONS = new Set(String(process.env.TGRAM_CREDIT_JETTONS || "").split(",").map(rawAddress).filter(Boolean));
 const LEDGER_TTL_MS = 60_000;
 const ledgerCache = new Map();
 
@@ -105,12 +111,33 @@ async function ledger(subject) {
       for (const j of jt.jetton_transfers || []) {
         const comment = j.comment || j.forward_payload_comment || "";
         if (String(comment).trim() !== tag) continue;
+        if (!CREDIT_JETTONS.has(rawAddress(j.jetton_master))) continue;
         const amount = Number(j.amount || 0) / 1e9;
         credits += amount * PRICING.creditsPerJetton;
         txs.push({ hash: toHex(j.transaction_hash), token: "Jetton", amount, fee: null, utime: j.transaction_now || 0 });
       }
     } catch {}
   }
+  // Toncenter only returns the latest window, so every seen payment is stored and the
+  // balance is summed from the stored rows; older payments never drop out of the total.
+  try {
+    if (txs.length) {
+      await userdb.rest("tg_paid_ledger?on_conflict=tx_hash,token", {
+        method: "POST",
+        prefer: "resolution=ignore-duplicates",
+        body: txs.map(t => ({
+          tx_hash: t.hash, token: t.token, subject, amount: t.amount, fee: t.fee, utime: t.utime,
+          credits: t.amount * (t.token === "TON" ? PRICING.creditsPerTon : PRICING.creditsPerJetton),
+        })),
+      });
+    }
+    const rows = await userdb.rest(`tg_paid_ledger?subject=eq.${encodeURIComponent(subject)}&select=tx_hash,token,amount,fee,utime,credits&order=utime.desc`);
+    if (Array.isArray(rows)) {
+      credits = rows.reduce((s, r) => s + Number(r.credits || 0), 0);
+      txs.length = 0;
+      for (const r of rows) txs.push({ hash: r.tx_hash, token: r.token, amount: Number(r.amount), fee: r.fee == null ? null : Number(r.fee), utime: Number(r.utime) });
+    }
+  } catch {}
   txs.sort((a, b) => b.utime - a.utime);
   const value = { credits: Math.floor(credits), txs };
   ledgerCache.set(subject, { at: Date.now(), value });
@@ -171,7 +198,8 @@ async function askAI(prompt, extension, opts = {}) {
     ? `${base}\nDu laeufst als KI-Extension "${extension.name}" eines Nutzers. Persona des Nutzers:\n${extension.persona}`
     : base;
   const system = opts.system || (opts.context ? `${persona}\n${opts.context}` : persona);
-  const token = opts.oidc || requestScope.getStore()?.oidc || process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY;
+  // Guests (unverified) use only the public keyless model, never the project's AI Gateway credentials.
+  const token = opts.guest ? null : opts.oidc || requestScope.getStore()?.oidc || process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY;
   const messages = [{ role: "system", content: system }, { role: "user", content: prompt }];
   if (token) {
     const models = [process.env.TGRAM_AI_MODEL || "openai/gpt-5-mini", "google/gemini-2.5-flash", "anthropic/claude-haiku-4.5"];

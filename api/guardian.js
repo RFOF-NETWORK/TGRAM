@@ -52,8 +52,8 @@ module.exports = async (req, res) => {
   ]);
 
   const checks = [
-    { id: "toncenter-mainnet", name: "Toncenter Mainnet", ...main, hint: main.apiKey ? undefined : "TONCENTER_MAINNET_API_KEY fehlt (1 RPS ohne Key)" },
-    { id: "toncenter-testnet", name: "Toncenter Testnet", ...test, hint: test.apiKey ? undefined : "TONCENTER_TESTNET_API_KEY fehlt (1 RPS ohne Key)" },
+    { id: "toncenter-mainnet", name: "Toncenter Mainnet", ...main, hint: main.apiKey ? undefined : "Begrenzter Durchsatz" },
+    { id: "toncenter-testnet", name: "Toncenter Testnet", ...test, hint: test.apiKey ? undefined : "Begrenzter Durchsatz" },
     { id: "liteserver", name: "Eigene Liteserver", ...lite },
     { id: "telegram-bot", name: "Telegram-Bot", ...bot },
     { id: "telegram-stars", name: "Telegram Stars (Bot-Saldo)", ...stars },
