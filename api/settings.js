@@ -5,6 +5,7 @@
 const userdb = require("./_userdb");
 const github = require("./_github");
 const { verifyInitData } = require("./extension");
+const publicConfig = require("./_publicconfig");
 
 const ALLOWED_ORIGINS = ["https://rfof-network.github.io", "https://tgram-tau.vercel.app"];
 const OWNER_ORG = "RFOF-NETWORK";
@@ -78,6 +79,8 @@ async function githubStatus(uid) {
 }
 
 module.exports = async (req, res) => {
+  // Hobby plan allows 12 functions per deployment; /api/public-config is rewritten here (vercel.json).
+  if (req.query && req.query.__route === "public-config") return publicConfig(req, res);
   const origin = req.headers.origin || "";
   if (ALLOWED_ORIGINS.includes(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Vary", "Origin");
