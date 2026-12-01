@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const userdb = require("./_userdb");
 const { verifyInitData } = require("./extension");
+const tonproof = require("./_tonproof");
 
 const ALLOWED_ORIGINS = ["https://rfof-network.github.io", "https://tgram-tau.vercel.app"];
 const MAX_LINKS = 12;
@@ -119,6 +120,21 @@ module.exports = async (req, res) => {
   } catch {
     return res.status(400).json({ error: "bad_json" });
   }
+  if (body.action === "wallet_payload" || body.action === "wallet_verify" || body.action === "wallet_session") {
+    try {
+      if (body.action === "wallet_payload") return res.status(200).json({ ok: true, payload: tonproof.issuePayload() });
+      if (body.action === "wallet_session") {
+        const session = tonproof.readSession(body.session);
+        return res.status(session ? 200 : 401).json(session ? { ok: true, ...session } : { ok: false, error: "session_invalid" });
+      }
+      const out = await tonproof.verifyProof(body.wallet || {});
+      return res.status(out.ok ? 200 : 401).json(out);
+    } catch (e) {
+      console.error("profile wallet", e.message);
+      return res.status(500).json({ error: "wallet_login_failed" });
+    }
+  }
+
   if (body.action === "oauth_finish") {
     try {
       const out = await finishOAuth(String(body.nonce || ""), String(body.accessToken || ""));
