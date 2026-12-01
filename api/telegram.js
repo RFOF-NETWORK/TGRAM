@@ -414,9 +414,6 @@ async function handle(msg) {
     if (custom) question = custom.description + (arg ? "\n" + arg : "");
   }
   if (!question) return reply(chatId, "Unbekannter Befehl. /help zeigt alle Befehle.");
-  if (!(await userdb.rateHit(`tg:${uid}`, "bot_ai", 30, 600))) {
-    return reply(chatId, "Zu viele KI-Anfragen in kurzer Zeit. Bitte in ein paar Minuten erneut versuchen.");
-  }
   const c = await charge(uid, "ai");
   if (!c.ok) return needCredits(chatId, uid, c);
   await tg("sendChatAction", { chat_id: chatId, action: "typing" });

@@ -17,14 +17,16 @@ const ZERO_SIGNATURE_KEY = Buffer.alloc(64);
 
 const TONCENTER_KEY = process.env.TONCENTER_MAINNET_API_KEY;
 
-async function getJson(url, init = {}, attempt = 0) {
+// Only the secure environment (verified Telegram users, internal callers) uses the paid key and retries.
+// Unverified callers run once against the public keyless endpoints.
+async function getJson(url, init = {}, trusted = false, attempt = 0) {
   const headers = { ...(init.headers || {}) };
-  if (TONCENTER_KEY && url.startsWith(NETS.mainnet.toncenter)) headers["X-API-Key"] = TONCENTER_KEY;
+  if (trusted && TONCENTER_KEY && url.startsWith(NETS.mainnet.toncenter)) headers["X-API-Key"] = TONCENTER_KEY;
   const r = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(10000) });
   // Toncenter allows 1 request/second without a key; wait and retry instead of blocking the user.
-  if (r.status === 429 && attempt < 3) {
+  if (trusted && r.status === 429 && attempt < 3) {
     await new Promise((res) => setTimeout(res, 1100 * (attempt + 1)));
-    return getJson(url, init, attempt + 1);
+    return getJson(url, init, trusted, attempt + 1);
   }
   if (!r.ok) throw new Error(`${new URL(url).host} ${r.status}`);
   return r.json();
@@ -62,8 +64,9 @@ function sumFees(node) {
   return BigInt(node?.transaction?.total_fees || 0) + (node?.children || []).reduce((s, c) => s + sumFees(c), 0n);
 }
 
-async function runOn(netName, { from, messages }) {
+async function runOn(netName, { from, messages }, trusted) {
   const net = NETS[netName];
+  const get = (url, init) => getJson(url, init, trusted);
   const checks = [];
   const add = (name, ok, detail) => checks.push({ name, ok, detail });
 
@@ -79,7 +82,7 @@ async function runOn(netName, { from, messages }) {
   catch (e) { add("Format", false, "Nachricht nicht lesbar: " + e.message); return { ok: false, checks }; }
 
   const raw = sender.toRawString();
-  const info = await getJson(`${net.toncenter}/walletInformation?address=${encodeURIComponent(raw)}&use_v2=false`);
+  const info = await get(`${net.toncenter}/walletInformation?address=${encodeURIComponent(raw)}&use_v2=false`);
   if (info.status !== "active") {
     if (netName === "testnet") return { ok: false, skipped: true, checks: [{ name: "Wallet aktiv", ok: false, detail: "Wallet hat auf dem Testnet kein Guthaben. Testnet-TON gibt es kostenlos über @testgiver_ton_bot." }] };
     add("Wallet aktiv", false, "Wallet ist noch nicht aktiv. Erst eine kleine TON-Einzahlung empfangen.");
@@ -92,7 +95,7 @@ async function runOn(netName, { from, messages }) {
   add("Guthaben", covered, `${(Number(balance) / 1e9).toFixed(4)} TON verfügbar, ${(Number(total + GAS_RESERVE) / 1e9).toFixed(4)} TON nötig (inkl. Gas-Reserve)`);
   if (!covered) return { ok: false, checks };
 
-  const { public_key } = await getJson(`${net.tonapi}/accounts/${encodeURIComponent(raw)}/publickey`);
+  const { public_key } = await get(`${net.tonapi}/accounts/${encodeURIComponent(raw)}/publickey`);
   const wallet = walletFor(info.wallet_type, Buffer.from(public_key, "hex"), sender.workChain);
   if (!wallet || !wallet.address.equals(sender)) {
     add("Wallet-Typ", false, `${info.wallet_type || "unbekannt"} wird noch nicht simuliert`);
@@ -106,7 +109,7 @@ async function runOn(netName, { from, messages }) {
     messages: parsed,
   });
   const boc = beginCell().store(storeMessage(external({ to: wallet.address, body: transfer }))).endCell().toBoc().toString("base64");
-  const sim = await getJson(`${net.tonapi}/wallet/emulate?ignore_signature_check=true`, {
+  const sim = await get(`${net.tonapi}/wallet/emulate?ignore_signature_check=true`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ boc }),
@@ -136,11 +139,11 @@ async function runOn(netName, { from, messages }) {
 
 // The user picks the mode. "both" requires mainnet to pass; the testnet run blocks only when it
 // actually ran and failed, because most mainnet wallets hold no testnet balance.
-async function preflight(body) {
+async function preflight(body, { trusted = true } = {}) {
   const mode = MODES[body.mode] ? body.mode : "both";
   const runs = {};
   for (const netName of MODES[mode]) {
-    try { runs[netName] = await runOn(netName, body); }
+    try { runs[netName] = await runOn(netName, body, trusted); }
     catch (e) { runs[netName] = { ok: false, unreachable: true, checks: [{ name: NETS[netName].label + " erreichbar", ok: false, detail: "Prüfung nicht möglich (" + e.message + ")" }] }; }
   }
   const t = runs.testnet;
@@ -165,7 +168,8 @@ module.exports = async (req, res) => {
     return res.status(400).json({ error: "invalid_json" });
   }
   try {
-    return res.status(200).json(await preflight(body));
+    const trusted = Boolean(require("./extension").verifyInitData(String(body.initData || "")));
+    return res.status(200).json(await preflight(body, { trusted }));
   } catch (e) {
     console.error("preflight", e?.message || e);
     return res.status(200).json({ ok: false, checks: [{ name: "Simulation erreichbar", ok: false, detail: "Prüfung nicht möglich. Zur Sicherheit blockiert, bitte erneut versuchen." }] });

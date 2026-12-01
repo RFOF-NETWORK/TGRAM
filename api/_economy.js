@@ -178,7 +178,8 @@ async function askAI(prompt, extension, opts = {}) {
     ? `${base}\nDu laeufst als KI-Extension "${extension.name}" eines Nutzers. Persona des Nutzers:\n${extension.persona}`
     : base;
   const system = opts.system || (opts.context ? `${persona}\n${opts.context}` : persona);
-  const token = opts.oidc || requestScope.getStore()?.oidc || process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY;
+  // Guests (unverified) use only the public keyless model, never the project's AI Gateway credentials.
+  const token = opts.guest ? null : opts.oidc || requestScope.getStore()?.oidc || process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY;
   const messages = [{ role: "system", content: system }, { role: "user", content: prompt }];
   if (token) {
     const models = [process.env.TGRAM_AI_MODEL || "openai/gpt-5-mini", "google/gemini-2.5-flash", "anthropic/claude-haiku-4.5"];
