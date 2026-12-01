@@ -118,6 +118,26 @@ async function ledger(subject) {
       }
     } catch {}
   }
+  // Toncenter only returns the latest window, so every seen payment is stored and the
+  // balance is summed from the stored rows; older payments never drop out of the total.
+  try {
+    if (txs.length) {
+      await userdb.rest("tg_paid_ledger?on_conflict=tx_hash,token", {
+        method: "POST",
+        prefer: "resolution=ignore-duplicates",
+        body: txs.map(t => ({
+          tx_hash: t.hash, token: t.token, subject, amount: t.amount, fee: t.fee, utime: t.utime,
+          credits: t.amount * (t.token === "TON" ? PRICING.creditsPerTon : PRICING.creditsPerJetton),
+        })),
+      });
+    }
+    const rows = await userdb.rest(`tg_paid_ledger?subject=eq.${encodeURIComponent(subject)}&select=tx_hash,token,amount,fee,utime,credits&order=utime.desc`);
+    if (Array.isArray(rows)) {
+      credits = rows.reduce((s, r) => s + Number(r.credits || 0), 0);
+      txs.length = 0;
+      for (const r of rows) txs.push({ hash: r.tx_hash, token: r.token, amount: Number(r.amount), fee: r.fee == null ? null : Number(r.fee), utime: Number(r.utime) });
+    }
+  } catch {}
   txs.sort((a, b) => b.utime - a.utime);
   const value = { credits: Math.floor(credits), txs };
   ledgerCache.set(subject, { at: Date.now(), value });

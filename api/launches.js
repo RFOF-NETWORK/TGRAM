@@ -3,6 +3,17 @@
 // Liquidity is read live from GeckoTerminal; nothing here is estimated.
 const userdb = require("./_userdb");
 const { verifyInitData } = require("./extension");
+const { verifiedWallet } = require("./_tonproof");
+
+const rawOf = a => { try { return require("@ton/core").Address.parse(String(a || "")).toRawString().toLowerCase(); } catch { return ""; } };
+async function jettonAdmin(address) {
+  try {
+    const r = await fetch(`https://toncenter.com/api/v3/jetton/masters?address=${encodeURIComponent(address)}&limit=1`);
+    if (!r.ok) return null;
+    const m = (await r.json()).jetton_masters?.[0];
+    return m?.admin_address ? rawOf(m.admin_address) : null;
+  } catch { return null; }
+}
 
 const ALLOWED_ORIGINS = ["https://rfof-network.github.io", "https://tgram-tau.vercel.app"];
 const DEDUST_MIN_USD = 10000;
@@ -60,6 +71,11 @@ module.exports = async (req, res) => {
     if (!ADDRESS_RE.test(address) || !/^[A-Z0-9]{1,8}$/.test(symbol) || name.length < 2) return res.status(400).json({ error: "invalid_launch" });
 
     await userdb.touchUser(user);
+    // Only the jetton's on-chain admin may list it, proven by a ton_proof-verified wallet.
+    const wallet = await verifiedWallet(user.id);
+    if (!wallet) return res.status(403).json({ error: "wallet_proof_required" });
+    const admin = await jettonAdmin(address);
+    if (!admin || admin !== wallet) return res.status(403).json({ error: "not_jetton_admin" });
     await userdb.rest("tlpfg_launches?on_conflict=jetton_address", {
       method: "POST",
       prefer: "resolution=ignore-duplicates",

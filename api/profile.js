@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const userdb = require("./_userdb");
 const { verifyInitData } = require("./extension");
+const tonproof = require("./_tonproof");
 
 const ALLOWED_ORIGINS = ["https://rfof-network.github.io", "https://tgram-tau.vercel.app"];
 const MAX_LINKS = 12;
@@ -80,7 +81,7 @@ async function finishOAuth(nonce, accessToken) {
   const key = `oauth_${nonce}`;
   const [row] = await userdb.rest(`tg_user_data?key=eq.${key}&select=tg_id,value`);
   if (!row) return { ok: false, error: "nonce_unknown" };
-  const consumed = await userdb.rest(`tg_user_data?tg_id=eq.${row.tg_id}&key=eq.${key}`, { method: "DELETE", headers: { Prefer: "return=representation" } });
+  const consumed = await userdb.rest(`tg_user_data?tg_id=eq.${row.tg_id}&key=eq.${key}`, { method: "DELETE", prefer: "return=representation" });
   if (!Array.isArray(consumed) || !consumed.length) return { ok: false, error: "nonce_unknown" };
   let pending;
   try { pending = JSON.parse(row.value?.text || "{}"); } catch { pending = {}; }
@@ -112,6 +113,7 @@ async function state(uid) {
 }
 
 module.exports = async (req, res) => {
+  if (req.query?.__route === "tonproof") return tonproof(req, res);
   const origin = req.headers.origin || "";
   if (ALLOWED_ORIGINS.includes(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Vary", "Origin");

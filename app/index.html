@@ -2012,10 +2012,26 @@
           manifestUrl: window.location.origin + "/TGRAM/tonconnect-manifest.json",
           buttonRootId: "ton-connect-root"
         });
+        const PROOF_URL = TGRAM_API.replace(/\/copilot$/, '') + '/tonproof';
+        const requestProof = async () => {
+          tc.setConnectRequestParameters({ state: 'loading' });
+          try {
+            const { payload } = await (await fetch(PROOF_URL)).json();
+            tc.setConnectRequestParameters(payload ? { state: 'ready', value: { tonProof: payload } } : null);
+          } catch { tc.setConnectRequestParameters(null); }
+        };
+        if (!tc.connected) requestProof();
         tc.onStatusChange(wallet => {
-          if (wallet) {
-            localStorage.setItem("tgram_owner_wallet", wallet.account.address);
-            applyConnectedState(wallet.account.address);
+          if (!wallet) { requestProof(); return; }
+          localStorage.setItem("tgram_owner_wallet", wallet.account.address);
+          applyConnectedState(wallet.account.address);
+          const tp = wallet.connectItems?.tonProof;
+          if (tp && 'proof' in tp) {
+            fetch(PROOF_URL, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ account: wallet.account, proof: tp.proof, initData: window.Telegram?.WebApp?.initData || '' })
+            }).catch(() => {});
           }
         });
         document.getElementById("app-unified-btn").onclick = async () => {

@@ -62,9 +62,24 @@ async function signProof(subject) {
   return tx ? { ...tx, msgHash, wallet: wallet.address.toString({ bounceable: false }) } : { hash: null, msgHash, wallet: wallet.address.toString({ bounceable: false }) };
 }
 
-// Serialized per instance so two replies never reuse the same seqno.
+// Seqno slot shared by all instances: one send per SEQNO_SLOT_S window, enforced in Postgres.
+// A reply that cannot get a slot within the wait is delivered without an on-chain proof.
+const SEQNO_SLOT_S = 15;
+const SLOT_WAIT_TRIES = 6;
+async function acquireSeqnoSlot() {
+  const userdb = require("./_userdb");
+  for (let i = 0; i < SLOT_WAIT_TRIES; i++) {
+    if (await userdb.rateHit("botwallet", "seqno", 1, SEQNO_SLOT_S).catch(() => false)) return true;
+    await sleep(3000);
+  }
+  return false;
+}
+
+// Serialized per instance and across instances so two replies never reuse the same seqno.
 function signAIReply(subject) {
-  const run = queue.then(() => signProof(subject)).catch((e) => { console.error("bot wallet sign failed", e?.message || e); return null; });
+  const run = queue
+    .then(async () => ((await acquireSeqnoSlot()) ? signProof(subject) : null))
+    .catch((e) => { console.error("bot wallet sign failed", e?.message || e); return null; });
   queue = run.then(() => sleep(500));
   return run;
 }
