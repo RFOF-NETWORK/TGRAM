@@ -162,7 +162,7 @@ async function githubCommand(chatId, uid, cmd, arg, msg, reply) {
     let current = "";
     try { current = (await github.readFile(conn, path)).text; } catch (e) { if (!/404/.test(e.message)) throw e; }
     const content = stripFence(
-      await askAI(`Datei: ${path}\n${current ? `Aktueller Inhalt:\n${current}` : "(neue Datei)"}\n\nAnweisung: ${instruction}`, null, { system: CODE_SYSTEM }),
+      await askAI(`Datei: ${path}\n${current ? `Aktueller Inhalt:\n${current}` : "(neue Datei)"}\n\nAnweisung: ${instruction}`, null, { system: CODE_SYSTEM, private: true }),
     );
     if (!content.trim()) return reply(chatId, "Die KI hat keinen Inhalt geliefert. Bitte Anweisung praeziser formulieren.");
     const pr = await github.proposeChange(conn, path, content + (content.endsWith("\n") ? "" : "\n"), `${path}: ${instruction}`.slice(0, 200));
@@ -413,6 +413,9 @@ async function handle(msg) {
     if (custom) question = custom.description + (arg ? "\n" + arg : "");
   }
   if (!question) return reply(chatId, "Unbekannter Befehl. /help zeigt alle Befehle.");
+  if (!(await userdb.rateHit(`tg:${uid}`, "bot_ai", 30, 600))) {
+    return reply(chatId, "Zu viele KI-Anfragen in kurzer Zeit. Bitte in ein paar Minuten erneut versuchen.");
+  }
   const c = await charge(uid, "ai");
   if (!c.ok) return needCredits(chatId, uid, c);
   await tg("sendChatAction", { chat_id: chatId, action: "typing" });
@@ -432,12 +435,10 @@ async function handle(msg) {
   return sendReply(chatId, c.free ? answer : `${answer}\n\n(-${c.cost} Credits, Rest ${c.available})`, {}, uid, reward, proof);
 }
 
-module.exports = async (req, res) => {
-  const oidc = req.headers["x-vercel-oidc-token"];
-  if (oidc) process.env.VERCEL_OIDC_TOKEN = oidc;
+const handler = async (req, res) => {
   if (req.method !== "POST") return res.status(200).json({ ok: true, bot: "@toncoing_bot" });
   if (!TOKEN) return res.status(500).json({ ok: false, error: "TELEGRAM_BOT_TOKEN missing" });
-  if (SECRET && req.headers["x-telegram-bot-api-secret-token"] !== SECRET) return res.status(401).end();
+  if (!SECRET || req.headers["x-telegram-bot-api-secret-token"] !== SECRET) return res.status(401).end();
   try {
     const update = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
     if (update?.pre_checkout_query) {
@@ -454,3 +455,5 @@ module.exports = async (req, res) => {
   }
   return res.status(200).json({ ok: true });
 };
+
+module.exports = (req, res) => require("./_economy").withRequest(req, () => handler(req, res));

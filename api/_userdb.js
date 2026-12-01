@@ -48,21 +48,31 @@ async function touchUser(from) {
 async function logEvent(uid, kind, { chars = 0, points = 0, meta = {} } = {}) {
   const id = idOf(uid);
   await rest("tg_events", { method: "POST", body: { tg_id: id, kind, chars, stars: 0, meta: { ...meta, points } } });
-  if (points) {
-    const [u] = await rest(`tg_users?tg_id=eq.${id}&select=ai_points`);
-    await rest(`tg_users?tg_id=eq.${id}`, { method: "PATCH", body: { ai_points: Number(u?.ai_points || 0) + points } });
-  }
+  if (points) await rpc("tg_add_points", { p_tg_id: id, p_points: points });
 }
+
+const rpc = (fn, args) => rest(`rpc/${fn}`, { method: "POST", body: args });
 
 async function settleStars(uid, stars, axfSpent) {
   const id = idOf(uid);
-  const [u] = await rest(`tg_users?tg_id=eq.${id}&select=ai_points,stars_earned`);
-  if (!u || Number(u.ai_points) < stars) throw new Error("not enough AI points");
-  await rest(`tg_users?tg_id=eq.${id}`, {
-    method: "PATCH",
-    body: { ai_points: Number(u.ai_points) - stars, stars_earned: u.stars_earned + stars },
-  });
-  await rest("tg_events", { method: "POST", body: { tg_id: id, kind: "settle", stars, meta: { axf_spent: axfSpent } } });
+  const n = Number(stars);
+  if (!Number.isSafeInteger(n) || n <= 0) throw new Error("invalid stars");
+  if (!(await rpc("tg_settle_stars", { p_tg_id: id, p_stars: n }))) throw new Error("not enough AI points");
+  await rest("tg_events", { method: "POST", body: { tg_id: id, kind: "settle", stars: n, meta: { axf_spent: axfSpent } } });
+}
+
+// Fixed-window limiter shared across serverless instances. Fails closed when the DB is unreachable.
+async function rateHit(subject, bucket, limit, windowSeconds) {
+  try {
+    return (await rpc("tg_rate_hit", { p_subject: String(subject), p_bucket: bucket, p_limit: limit, p_window_seconds: windowSeconds })) === true;
+  } catch (e) {
+    console.error("rateHit", e.message);
+    return false;
+  }
+}
+
+async function chargeCredits(subject, cost, available) {
+  return (await rpc("tg_charge_credits", { p_subject: String(subject), p_cost: cost, p_available: available })) === true;
 }
 
 async function setData(uid, key, text) {
@@ -159,4 +169,4 @@ async function setReferrer(uid, referrerId) {
   return true;
 }
 
-module.exports = { rest, setReferrer, REFERRAL_POINTS, touchUser, logEvent, settleStars, setData, getData, myOverview, deleteMe, isAdmin, adminStats, adminId, saveAutopilotReport, KEY_RE };
+module.exports = { rest, rateHit, chargeCredits, setReferrer, REFERRAL_POINTS, touchUser, logEvent, settleStars, setData, getData, myOverview, deleteMe, isAdmin, adminStats, adminId, saveAutopilotReport, KEY_RE };

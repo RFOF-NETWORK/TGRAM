@@ -8,6 +8,10 @@ const FOREIGN_ADDRESSES = new Set(["UQAHf2mwKFjEprwz5fBS5k5brROrldthRCz-CVi5eVm9
 const envVault = (process.env.TON_MULTISIG_VAULT || "").trim();
 const VAULT = envVault && !FOREIGN_ADDRESSES.has(envVault) ? envVault : OWNER_ADDRESS;
 const TONCENTER = "https://toncenter.com/api/v3";
+const { AsyncLocalStorage } = require("async_hooks");
+const requestScope = new AsyncLocalStorage();
+// Vercel injects the OIDC token per request; keep it request-scoped instead of writing process.env.
+const withRequest = (req, fn) => requestScope.run({ oidc: req.headers["x-vercel-oidc-token"] || "" }, fn);
 const { latestTx } = require("./_liteserver");
 const { extensionAddress } = require("./_botwallet");
 
@@ -33,7 +37,7 @@ const PRICING = {
   poolSplitPercent: { payout: 25, lockedForever: 25, stonfiLiquidity: 25, treasury: 25 },
 };
 
-const usage = new Map(); // per-instance usage ledger; plug a DB here for multi-instance persistence
+const userdb = require("./_userdb");
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
@@ -141,7 +145,8 @@ async function starCredits(subject) {
 async function balance(subject) {
   const [ton, stars] = await Promise.all([paidCredits(subject), starCredits(subject)]);
   const paid = ton + stars;
-  const used = usage.get(subject) || 0;
+  const [row] = await userdb.rest(`tg_credit_usage?subject=eq.${encodeURIComponent(subject)}&select=used`).catch(() => []);
+  const used = Number(row?.used || 0);
   return { paid, stars, used, available: Math.max(0, paid - used) };
 }
 
@@ -149,9 +154,9 @@ async function charge(subject, kind) {
   const cost = PRICING.cost[kind] ?? 0;
   if (cost <= 0) return { ok: true, cost: 0, free: true };
   const b = await balance(subject);
-  if (b.available < cost) return { ok: false, cost, ...b };
-  usage.set(subject, (usage.get(subject) || 0) + cost);
-  return { ok: true, cost, ...b, available: b.available - cost };
+  const ok = await userdb.chargeCredits(subject, cost, b.paid).catch(() => false);
+  if (!ok) return { ok: false, cost, ...b };
+  return { ok: true, cost, ...b, used: b.used + cost, available: Math.max(0, b.available - cost) };
 }
 
 async function paymentLink(subject, ton = 1) {
@@ -166,7 +171,7 @@ async function askAI(prompt, extension, opts = {}) {
     ? `${base}\nDu laeufst als KI-Extension "${extension.name}" eines Nutzers. Persona des Nutzers:\n${extension.persona}`
     : base;
   const system = opts.system || (opts.context ? `${persona}\n${opts.context}` : persona);
-  const token = opts.oidc || process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY;
+  const token = opts.oidc || requestScope.getStore()?.oidc || process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY;
   const messages = [{ role: "system", content: system }, { role: "user", content: prompt }];
   if (token) {
     const models = [process.env.TGRAM_AI_MODEL || "openai/gpt-5-mini", "google/gemini-2.5-flash", "anthropic/claude-haiku-4.5"];
@@ -184,6 +189,7 @@ async function askAI(prompt, extension, opts = {}) {
       } catch {}
     }
   }
+  if (opts.private) return "Die KI ist gerade nicht erreichbar. Private Inhalte werden nicht an Drittanbieter gesendet.";
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const r = await fetch("https://text.pollinations.ai/openai", {
@@ -224,4 +230,4 @@ function rewardAI(subject) {
   return { earned: AI_REWARD_STARS, total };
 }
 
-module.exports = { PRICING, balance, charge, paymentLink, extensionAddress, askAI, VAULT, ledger, explorerLinks, accountLinks, botLatestTx, rewardAI };
+module.exports = { PRICING, balance, charge, paymentLink, extensionAddress, askAI, VAULT, ledger, explorerLinks, accountLinks, botLatestTx, rewardAI, withRequest };
