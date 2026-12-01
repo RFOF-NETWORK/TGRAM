@@ -131,3 +131,10 @@ Danach kann der Agent:
 7. Mit Freigabe Lücke A (Web-Telegram-Login auf dem Server) und Lücke B (`ton_proof`) in TGRAM schließen.
 8. Den Dependabot-Alarm in TGRAM prüfen.
 9. Den Cloudflare-Fehler "Workers Builds: tgram" untersuchen (besteht schon auf `main`).
+
+## 8. Nachtrag: Wallet-Admin (Lücke B) und rApp Center
+
+- **Admin = Wallet hinter `satoramy-on.ton`.** Diese Domain zeigt auf `0:e4fb51…7d2e` (= `UQDk-1Gq…Lli6`). TGRAM fragt beim Verbinden über TON Connect einen `ton_proof` an. Der Server (`api/_tonproof.js`, aufgerufen über `api/profile.js`, also keine neue Vercel-Function) prüft Domain, Zeit, das signierte Einmal-Payload, die stateInit gegen die Adresse und die Ed25519-Signatur. Erst dann gibt er eine signierte Sitzung zurück (12 h, HMAC aus `TELEGRAM_BOT_TOKEN`). Rolle `owner` gibt es nur, wenn die Adresse das ist, worauf `satoramy-on.ton` live auflöst.
+- Bedienung: Profil → "Mit Wallet signieren (ton_proof)" → Wallet bestätigen → "OWNER · signiert".
+- **rApp Center** im Browser-Tab: TGRAM, PRAI-MTK-NEC, rfof-network.github.ton (eingebettet), TON-Coin (Pages offline, Fix wartet), MajoranaQubitBytes- und RFOF-NETWORK-CORE (Kotlin/Android, nur Quellcode-Link). Die anderen Repos bleiben unverändert.
+- Noch offen: PRAI-MTK-NEC soll die TGRAM-Owner-Sitzung übernehmen statt eines Passworts. Das braucht Schreibzugriff auf PRAI-MTK-NEC (aktuell 403), zusammen mit Commit `8d96d5f`.
