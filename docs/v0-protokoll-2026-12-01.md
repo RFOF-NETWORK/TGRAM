@@ -218,3 +218,13 @@ Datenbank-Migration Runde 2: `botwallet_seqno_lease`.
 - `app/index.html`: Es gilt der Ablauf aus PR #34. Ergänzt ist nur, dass `initData` an `wallet_verify` mitgeht.
 - Keine neue Vercel-Function (weiter 12/12).
 
+
+## 10. Stand nach den Merges vom 01.12.2026
+
+- TGRAM PR #34 (`a73db96`) und PR #31 (`b7a9e3f`) sind auf `main`, live auf Vercel und GitHub Pages. Live-Test: alle 11 Ansichten ohne JS-Fehler, Wächter alles OK, `wallet_payload` per CORS von github.io erreichbar, TON Connect bekommt den signierten `tonProof`-Code.
+- PRAI-MTK-NEC PR #7 (`91a0004`): Admin-Passwort und Master-Phrase entfernt, Admin über die TGRAM-Owner-Sitzung (`tgram_owner_session`, gleicher Ursprung `rfof-network.github.io`, Prüfung per `wallet_session`). Live.
+- TON-Coin PR #4 (`6bae3f8`): Manifest-Pfad gefixt. Der Workflow `pages.yml` baut erfolgreich, aber die Pages-Quelle steht auf „Deploy from a branch“ (legacy). Deshalb wird der rohe Vite-Quellcode ausgeliefert (leere Seite). Offen beim Besitzer: Settings → Pages → Source: „GitHub Actions“, danach `pages.yml` erneut starten. Die API dafür ist für die Vercel-App gesperrt (403).
+- Cloudflare „Workers Builds: tgram“ schlägt bei jedem Commit fehl. Lokal laufen `npm ci`, `pip install -r requirements.txt` und `wrangler deploy --dry-run` fehlerfrei. Die Ursache liegt in den Build-Einstellungen bzw. dem Token im Cloudflare-Dashboard (Build-Log nur dort einsehbar). Für GitHub Pages und Vercel nicht nötig.
+- DeepSec auf `api/_tonproof.js` und `api/profile.js`: 2 × Mittel, beide bestätigt, noch nicht behoben:
+  1. `ton_proof`-Payload ist nicht einmalig (nur HMAC + 10 min TTL). Ein abgefangener Beweis kann innerhalb des Fensters erneut eingereicht werden. Lösung: Payload-ID beim Einlösen in `_userdb` verbrauchen.
+  2. `oauth_finish` prüft nur Nonce + Supabase-Token, nicht den Telegram-Nutzer, der `oauth_start` aufgerufen hat (Konto-Verknüpfungs-CSRF). Lösung: `initData` in `oauth_finish` verlangen und mit `tg_id` der Nonce abgleichen.
