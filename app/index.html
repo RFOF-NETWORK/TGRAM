@@ -513,6 +513,31 @@
       <p class="muted" data-tb-count="staking" style="margin:0.4rem 0;" aria-live="polite">Lade Token-Liste von STON.fi …</p>
       <div data-tb="staking"></div>
     </div>
+    <div class="card">
+      <h3>STON.fi Farms</h3>
+      <p class="muted" style="margin-top:0;">Live von STON.fi: aktive Farms mit APY und gesperrter Liquidität. Liquidität bereitstellen, LP-Token in der Farm sperren, Rewards erhalten.</p>
+      <div class="list" id="farm-list" aria-live="polite"><p class="muted" style="margin:0;">Lade Farms …</p></div>
+    </div>
+    <div class="card">
+      <h3>Deine LP-Token</h3>
+      <p class="muted" style="margin-top:0;">Deine LP-Token werden mit der passenden STON.fi-Farm verbunden. Gesperrte LP-Token erhalten Rewards nach der festen Ausschüttungsrate der Farm.</p>
+      <div class="list" id="lp-mining" aria-live="polite"><p class="muted" style="margin:0;">Wallet verbinden, um deine LP-Token zu laden.</p></div>
+    </div>
+    <div class="card">
+      <h3>Laufende Farm-Positionen</h3>
+      <p class="muted" style="margin-top:0;">Ende entsperrt die LP-Token und zahlt die Rewards aus. Rewards holt nur die Rewards ab, die Position läuft weiter. Deine Wallet signiert jede Aktion.</p>
+      <div class="list" id="farm-positions" aria-live="polite"><p class="muted" style="margin:0;">Wallet verbinden, um laufende Farm-Positionen zu sehen.</p></div>
+    </div>
+    <div class="card">
+      <h3>ETH Staking-Pools</h3>
+      <p class="muted" style="margin-top:0;">ETH läuft seit 09/2022 mit Proof of Stake. Diese Pools ersetzen das Mining. Deine ETH-Wallet signiert beim Anbieter.</p>
+      <div class="list">
+        <div class="list-row"><span><strong>Lido</strong> · stETH</span><a class="chip" href="https://stake.lido.fi" target="_blank" rel="noopener noreferrer">Staken</a></div>
+        <div class="list-row"><span><strong>Rocket Pool</strong> · rETH</span><a class="chip" href="https://stake.rocketpool.net" target="_blank" rel="noopener noreferrer">Staken</a></div>
+        <div class="list-row"><span><strong>Coinbase</strong> · cbETH</span><a class="chip" href="https://www.coinbase.com/earn/staking/ethereum" target="_blank" rel="noopener noreferrer">Staken</a></div>
+        <div class="list-row"><span><strong>Binance</strong> · WBETH</span><a class="chip" href="https://www.binance.com/en/eth2" target="_blank" rel="noopener noreferrer">Staken</a></div>
+      </div>
+    </div>
   </section>
 
   <!-- ================= MINING ================= -->
@@ -528,8 +553,8 @@
       <label class="muted" for="mh-coin" style="display:block;margin-top:0.6rem;">Coin</label>
       <select id="mh-coin">
         <option value="BTC">BTC · SHA-256 (Proof of Work)</option>
-        <option value="TON">TON · Liquidity Mining über STON.fi-Farms</option>
-        <option value="ETH">ETH · seit 09/2022 Proof of Stake</option>
+        <option value="TON">TON · Farms jetzt im Staking-Tab</option>
+        <option value="ETH">ETH · Staking-Pools im Staking-Tab</option>
       </select>
       <div id="mh-btc">
         <label class="muted" for="mh-pool" style="display:block;margin-top:0.6rem;">Pool</label>
@@ -558,21 +583,6 @@
         <p class="muted" id="mh-status" aria-live="polite" style="margin:0.5rem 0 0;">Bereit.</p>
       </div>
       <p class="muted hidden" id="mh-note" style="margin:0.6rem 0 0;"></p>
-    </div>
-    <div class="card">
-      <h3>Liquidity Mining · STON.fi Farms</h3>
-      <p class="muted" style="margin-top:0;">Live von STON.fi: aktive Farms mit APY und gesperrter Liquidität. Liquidität bereitstellen, LP-Token in der Farm sperren, Rewards erhalten.</p>
-      <div class="list" id="farm-list" aria-live="polite"><p class="muted" style="margin:0;">Lade Farms …</p></div>
-    </div>
-    <div class="card">
-      <h3>LP-Mining · deine LP-Token</h3>
-      <p class="muted" style="margin-top:0;">Deine bereits erschaffenen LP-Token werden mit der passenden STON.fi-Farm verbunden. In der Farm gesperrte LP-Token erhalten Rewards nach der festen Ausschüttungsrate der Farm: mehr LP bedeutet einen größeren Anteil. Mehr Liquidität einzahlen füllt den Pool.</p>
-      <div class="list" id="lp-mining" aria-live="polite"><p class="muted" style="margin:0;">Wallet verbinden, um deine LP-Token zu laden.</p></div>
-    </div>
-    <div class="card">
-      <h3>Laufende Farm-Positionen</h3>
-      <p class="muted" style="margin-top:0;">Ende entsperrt die LP-Token und zahlt die Rewards aus. Rewards holt nur die Rewards ab, die Position läuft weiter. Deine Wallet signiert jede Aktion.</p>
-      <div class="list" id="farm-positions" aria-live="polite"><p class="muted" style="margin:0;">Wallet verbinden, um laufende Farm-Positionen zu sehen.</p></div>
     </div>
     <div class="card">
       <h3>Jettons & LP-Anteile</h3>
@@ -1421,7 +1431,7 @@
       document.querySelectorAll('[data-view]').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + name));
       document.querySelectorAll('[data-nav]').forEach(b => { if (b.dataset.nav === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
       if ((name === 'staking' || name === 'mining' || name === 'stars') && userAddress) loadJettons();
-      if (name === 'mining') loadFarms().then(() => { renderLpMining(); renderTokenBrowser('mining'); });
+      if (name === 'mining' || name === 'staking') loadFarms().then(() => { renderLpMining(); renderTokenBrowser(name); });
       if (['home', 'dex', 'staking', 'mining'].includes(name)) initTokenBrowser(name);
       if (name === 'profil') { loadSettings(); loadLinks(); renderAvatar(); }
       if (name === 'verlauf' && userAddress) loadHistory().then(loadAccountAnalysis);
