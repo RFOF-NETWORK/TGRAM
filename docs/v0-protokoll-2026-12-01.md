@@ -117,17 +117,69 @@ Lücke A und B lassen sich auf dem vorhandenen Nonce-Mechanismus aus `api/profil
 - **"verify" schlägt fehl, auch auf `main` (`12e9d0f`).** Grund: PR #29 hat das gesperrte `api/settings.js` geändert, ohne `security/settings.lock.json` neu zu versiegeln. Die Behebung (`node scripts/settings-lock.js --write`) ist laut Skript nur in einer vom Owner freigegebenen Änderung erlaubt. Deshalb wurde sie **nicht** automatisch ausgeführt.
 - Offen: PR #31 "Fix remaining DeepSec findings".
 
+## 6b. Erledigt (01.12.2026)
+
+| Was | Commit | Nachweis |
+|---|---|---|
+| PR #27 gemergt (PRAI-MTK-NEC-rApp-Tab, DEX-Button, Protokoll) | `b5879ab` | Pages mit `b5879ab` gebaut. Live im Browser: Umschalter vorhanden, iframe lädt `rfof-network.github.io/PRAI-MTK-NEC/`, keine JS-Fehler. |
+| PR #32 gemergt (Settings-Lock v2, Owner-Freigabe) | `2bd79d3` | `verify` auf `main` grün. Nur der Hash von `api/settings.js` hat sich geändert (Ursache: `b2b266e`). Siegel `dc663ce…` → `c5949d4f…` |
+
+Stand der Checks auf `main` (`2bd79d3`): verify, lint-test 3.11/3.12/3.13, CodeQL, build, Vercel und Pages sind grün. **Nur "Workers Builds: tgram" ist rot**, siehe Abschnitt 8.
+
+## 8. Untersuchungsprotokoll: "Workers Builds: tgram" (Cloudflare)
+
+Methode: Es wird nur ausgewertet, was im Repo und in den GitHub-Checks steht. Keine Annahmen über Einstellungen, die nicht einsehbar sind.
+
+**8.1 Befund aus dem Repo**
+- `wrangler.jsonc`: Worker `tgram`, `main: worker.js`, Assets aus `./app` (Binding `ASSETS`), `run_worker_first` für `/api/*`, `/verifier*` und `/health`.
+- `worker.js` (28 Zeilen): leitet `/api/*` an `https://tgram-tau.vercel.app` weiter, leitet `/verifier*` per 302 auf `verifier.ton.org` um, beantwortet `/health` als JSON und liefert sonst die Assets mit `nosniff` und `Referrer-Policy` aus.
+- `package.json` hat **kein Build-Skript**. Ein Build-Schritt ist nicht vorgesehen.
+- Beide Dateien kamen mit Commit `b2770fc` (28.11. 07:22) und wurden seitdem nicht geändert.
+
+**8.2 Reproduktion (sauberer Checkout von `origin/main`)**
+- `npm ci`: erfolgreich.
+- `npx wrangler@4 deploy --dry-run` (wrangler 4.169.1): **erfolgreich.** 10 Asset-Dateien gelesen, Binding `env.ASSETS` erkannt, kein Fehler.
+- Ergebnis: Konfiguration und Code lassen sich ohne Fehler bauen und bündeln.
+
+**8.3 Check-Verlauf (GitHub-Check-Runs der App `cloudflare-workers-and-pages`)**
+- Erster Check-Run auf `868fb73` (27.11. 15:25). Vorher (z. B. `2467080`) gab es keinen Check-Run. Die Cloudflare-Verknüpfung entstand also am 27.11. gegen 15:25.
+- **Jeder einzelne Check-Run seitdem ist `failure`**, von `868fb73` bis `2bd79d3`.
+- Die ersten Fehler (27.11. 15:25 bis 28.11. 06:25) liegen **vor** `b2770fc`. Damals gab es weder `wrangler.jsonc` noch `worker.js`, deshalb mussten diese Builds fehlschlagen. Ab `b2770fc` ist die Konfiguration vorhanden und laut 8.2 baubar, trotzdem schlagen die Builds weiter fehl.
+- Die Check-Ausgabe enthält nur die Build-ID und den Dashboard-Link, keinen Fehlertext. Das Log ist nur im Cloudflare-Dashboard mit Login einsehbar (Konto `f2ad23b54f74e39c0fbf27af8cc317cb`).
+
+**8.4 Schlussfolgerung (logisch, nicht interpretiert)**
+- Repo-Inhalt baut fehlerfrei. Trotzdem scheitert jeder Cloudflare-Build. Also liegt die Ursache **nicht im Repo**, sondern in den Build-Einstellungen des Workers `tgram` im Cloudflare-Dashboard. Diese Einstellungen sind von hier aus nicht einsehbar.
+- Die Funktion von TGRAM ist davon nicht betroffen. Ausgeliefert wird über GitHub Pages (Frontend) und Vercel (`/api/*`), beide sind grün. Der Worker wäre ein zusätzlicher, paralleler Auslieferungsweg.
+
+**8.5 Lösung (auf dem Vorhandenen aufbauend)**
+Im Cloudflare-Dashboard → Workers & Pages → `tgram` → Settings → Build:
+1. Das Log des letzten Builds öffnen (Link im Check, z. B. Build `dc8cc2d6-…`). Die erste Zeile mit `ERROR` nennt die genaue Ursache.
+2. Die Einstellungen mit dem abgleichen, was das Repo verlangt:
+
+| Einstellung | Wert laut Repo |
+|---|---|
+| Root directory | `/` (dort liegt `wrangler.jsonc`) |
+| Build command | leer (es gibt kein Build-Skript) |
+| Deploy command | `npx wrangler deploy` |
+| Worker-Name | `tgram` (muss `name` in `wrangler.jsonc` entsprechen) |
+| Production branch | `main` |
+
+3. Danach "Retry build". Wenn Root, Build-Befehl und Name so gesetzt sind, entspricht der Build genau der erfolgreichen Reproduktion aus 8.2.
+4. Alternative, falls der Cloudflare-Weg nicht gebraucht wird: In GitHub unter Settings → Integrations die Cloudflare-App für TGRAM trennen. Dann verschwindet der rote Check. `wrangler.jsonc` und `worker.js` bleiben für später im Repo.
+
 ## 7. Offene Punkte (in dieser Reihenfolge)
 
 Der Nutzer muss:
-1. TGRAM **PR #27 mergen**.
+1. ~~TGRAM PR #27 mergen~~ erledigt (`b5879ab`).
 2. TON-Coin: Settings → Pages → Source auf **GitHub Actions** stellen.
 3. Die v0-GitHub-App für **TON-Coin** und **rfof-network.github.ton** freigeben (github.com/apps/v0 → Configure).
 4. github.ton PR #14: **"Approve and run workflows"** klicken und mergen.
+5. Cloudflare: das Build-Log öffnen und die Einstellungen nach Abschnitt 8.5 setzen (oder die Integration trennen).
 
 Danach kann der Agent:
-5. Den TON-Coin-Fix `5210f41` als PR pushen.
-6. Mit Freigabe das Admin-Passwort und die Master-Phrase aus PRAI-MTK-NEC entfernen.
-7. Mit Freigabe Lücke A (Web-Telegram-Login auf dem Server) und Lücke B (`ton_proof`) in TGRAM schließen.
-8. Den Dependabot-Alarm in TGRAM prüfen.
-9. Den Cloudflare-Fehler "Workers Builds: tgram" untersuchen (besteht schon auf `main`).
+6. Den TON-Coin-Fix `5210f41` als PR pushen.
+7. Mit Freigabe das Admin-Passwort und die Master-Phrase aus PRAI-MTK-NEC entfernen.
+8. Mit Freigabe Lücke A (Web-Telegram-Login auf dem Server) und Lücke B (`ton_proof`) in TGRAM schließen.
+9. Den Dependabot-Alarm in TGRAM prüfen.
+10. PR #31 (restliche DeepSec-Fixes) prüfen.
+11. ~~Settings-Lock neu versiegeln~~ erledigt (`2bd79d3`).
