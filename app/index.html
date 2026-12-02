@@ -312,7 +312,8 @@
       <div class="token-balance"><span>Verfügbar:</span><span id="dex-avail">–</span></div>
       <div class="token-balance"><span id="dex-fee-label">Plattform-Gebühr 1 %:</span><span id="dex-fee">0.0000</span></div>
       <div class="token-balance"><span>Netto in den Swap:</span><span id="dex-net">0.0000</span></div>
-      <button class="btn" type="button" onclick="executeDexSwap()">Gebühr zahlen & Swap öffnen</button>
+      <button class="btn" type="button" onclick="executeDexSwap()">Mit verbundener Wallet handeln</button>
+      <p class="muted">TGRAM-Gebühren und Transfers erfordern für jede Aktion eine einzelne Freigabe in der verbundenen TON-Connect-Wallet. STON.fi öffnet sich separat; dort dieselbe Adresse verbinden und jeden Swap in der Wallet bestätigen.</p>
     </div>
     <div class="card">
       <h3>Meine Transaktionen</h3>
@@ -2245,14 +2246,27 @@
       try { await navigator.clipboard.writeText(userAddress); alert("Adresse kopiert."); } catch (e) { alert(userAddress); }
     }
 
-    // Every wallet transaction is simulated server-side first; the wallet is only asked to sign
-    // when every check passes. A failed or unreachable check blocks the transaction.
+    // Every transaction needs the live TON Connect session, passes preflight, then asks
+    // the connected wallet to sign this individual request.
+    function activeTonConnectSession() {
+      if (!tc?.connected || !tc.account || !tc.wallet) throw new Error("Bitte zuerst eine TON-Connect-Wallet verbinden.");
+      if (!userAddress || tc.account.address !== userAddress) throw new Error("Die aktive Wallet-Sitzung stimmt nicht mit der verbundenen Adresse überein.");
+      const expectedChain = network === "mainnet" ? "-239" : "-3";
+      if (tc.account.chain !== expectedChain) throw new Error(`Wallet und ausgewaehltes ${network} stimmen nicht ueberein.`);
+      return { address: tc.account.address, chain: tc.account.chain };
+    }
+
+    // A failed or unreachable preflight blocks the transaction before the wallet prompt.
     async function guardedSend(tx) {
+      const session = activeTonConnectSession();
+      if (!Array.isArray(tx?.messages) || tx.messages.length === 0) throw new Error("Keine Transaktionsnachrichten vorhanden.");
       const dlg = document.getElementById('preflight-dialog');
       const status = document.getElementById('preflight-status');
       const list = document.getElementById('preflight-checks');
       const yes = document.getElementById('preflight-yes');
       const radios = dlg.querySelectorAll('input[name="pf-mode"]');
+      yes.hidden = true;
+      yes.onclick = null;
       const saved = localStorage.getItem('tgram-preflight-mode');
       radios.forEach(r => { if (saved) r.checked = r.value === saved; });
       if (!dlg.open) dlg.showModal();
@@ -2269,7 +2283,7 @@
         yes.hidden = true;
         let res;
         try {
-          const r = await fetch(API_BASE + '/preflight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: userAddress, messages: tx.messages, mode, initData: tgInitData() || '' }) });
+          const r = await fetch(API_BASE + '/preflight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from: session.address, messages: tx.messages, mode, initData: tgInitData() || '' }) });
           res = await r.json();
         } catch (e) {
           res = { ok: false, checks: [{ name: 'Simulation erreichbar', ok: false, detail: 'Keine Verbindung zur Prüfung. Zur Sicherheit blockiert.' }] };
@@ -2297,20 +2311,25 @@
       });
       radios.forEach(r => { r.onchange = null; });
       if (choice !== 'ok' || !result?.ok) throw new Error(result?.ok ? 'Abgebrochen.' : 'Pre-Flight hat die Transaktion blockiert.');
-      return tc.sendTransaction(tx);
+      const currentSession = activeTonConnectSession();
+      if (currentSession.address !== session.address || currentSession.chain !== session.chain) {
+        throw new Error("Die Wallet oder das Netzwerk wurde waehrend der Pruefung gewechselt. Bitte erneut starten.");
+      }
+      return tc.sendTransaction({ ...tx, network: session.chain });
     }
 
     async function sendTon(to, amountTon) {
-      if (!tc || !tc.connected) throw new Error("Wallet ist nicht über TON Connect verbunden.");
+      if (!(Number.isFinite(amountTon) && amountTon > 0)) throw new Error("Betrag muss groesser als null sein.");
       const nano = BigInt(Math.round(amountTon * 1e9)).toString();
       return guardedSend({ validUntil: Math.floor(Date.now() / 1000) + 300, messages: [{ address: to, amount: nano }] });
     }
 
     // TEP-74 jetton transfer: message to the user's own jetton wallet; the gas is paid in TON from the user's wallet.
     async function sendJetton(sym, to, amount) {
-      if (!tc || !tc.connected) throw new Error("Wallet ist nicht über TON Connect verbunden.");
+      activeTonConnectSession();
       const j = jettons[sym];
       if (!j) throw new Error(sym + " ist nicht in deiner Wallet.");
+      if (!(Number.isFinite(amount) && amount > 0)) throw new Error("Betrag muss groesser als null sein.");
       if (amount > j.balance) throw new Error("Nicht genug " + sym + " (verfügbar: " + j.balance.toFixed(4) + ").");
       const { beginCell, Address } = await import("https://esm.sh/@ton/core@0.59.0");
       const units = BigInt(Math.round(amount * 10 ** j.decimals));
@@ -2352,9 +2371,6 @@
       if (inTelegram()) { tg.ready(); tg.expand(); }
       applySessionUser();
 
-      const savedWallet = localStorage.getItem("tgram_owner_wallet");
-      if (savedWallet) applyConnectedState(savedWallet);
-
       if (window.TON_CONNECT_UI) {
         tc = new TON_CONNECT_UI.TonConnectUI({
           manifestUrl: window.location.origin + "/TGRAM/tonconnect-manifest.json",
@@ -2385,6 +2401,10 @@
 
     // --- DEX: 1 % Gebühr on-chain an den Vault, dann Swap via STON.fi ---
     async function payFeeAndSwap(from, to, amt) {
+      let session;
+      try { session = activeTonConnectSession(); }
+      catch (e) { return alert(e.message); }
+      if (network !== "mainnet") return alert("STON.fi-Trading wird nur im Mainnet geöffnet.");
       if (from === to) return alert("Bitte zwei verschiedene Token wählen.");
       if (from !== "TON") {
         const j = jettons[from];
@@ -2396,6 +2416,13 @@
         try { await sendTon(TGRAM_VAULT, fee); }
         catch (e) { return alert("Gebühr nicht bezahlt, Swap abgebrochen: " + e.message); }
       }
+      try {
+        const currentSession = activeTonConnectSession();
+        if (currentSession.address !== session.address || currentSession.chain !== session.chain) {
+          throw new Error("Die Wallet wurde waehrend der Gebuehr-Transaktion gewechselt.");
+        }
+      }
+      catch (e) { return alert(e.message); }
       const asset = s => s === "TON" ? "TON" : (jettons[s]?.master || dexAssets.get(s)?.addr || s);
       window.open(`https://app.ston.fi/swap?ft=${encodeURIComponent(asset(from))}&tt=${encodeURIComponent(asset(to))}&fa=${encodeURIComponent(net.toFixed(4))}`, "_blank", "noopener");
     }
@@ -2451,6 +2478,8 @@
     }
 
     function executeStake() {
+      try { activeTonConnectSession(); }
+      catch (e) { return alert(e.message); }
       const amt = document.getElementById('stake-amount').value;
       if(!amt || amt <= 0) return alert("Bitte NEC Betrag eingeben.");
       if (!jettons.NEC || Number(amt) > jettons.NEC.balance) return alert(`Nicht genug NEC in deiner Wallet (verfügbar: ${jettons.NEC ? jettons.NEC.balance.toFixed(4) : 0}).`);
@@ -2661,6 +2690,8 @@
     async function chatPay(sym, to, amt) {
       sym = (sym || '').toUpperCase();
       if (!userAddress || !tc || !tc.connected) return say('bot', 'Bitte zuerst im Home-Tab die Wallet über TON Connect verbinden.');
+      try { activeTonConnectSession(); }
+      catch (e) { return say('bot', e.message); }
       if (!ADDR_RE.test(to || '')) return say('bot', 'Ungültige Empfänger-Adresse.');
       if (!(amt > 0)) return say('bot', 'Ungültiger Betrag.');
       if (sym !== 'TON' && !jettons[sym]) return say('bot', sym + ' ist nicht in deiner Wallet.');

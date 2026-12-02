@@ -23,15 +23,24 @@ Festgehalten nach den Vorgaben von @Satoramy (RFOF-NETWORK). Die drei Repos bild
 11. **KI-Chat wie ein echter Coding-Agent:** Man soll sich mit GitHub verbinden und mit Repos bzw. in Repos coden können.
 12. **Telegram Stars:** Gewünscht sind echte Belohnungen für die Nutzung der KI, finanziert durch das Ökosystem. TON-Transaktionen erzeugen jedoch nicht automatisch Telegram Stars; interne KI-Punkte sind keine Stars.
 
-## AXF-Wirtschaftsmodell: Vorgabe und offene Fragen
+## AXF-Wirtschaftsmodell: spezifizierte Allokation, noch nicht implementiert
 
-Für AXF, ABillity, XP und FPS ist ein Start bei null Liquidität, Preis und Menge vorgesehen. Je Währung sollen zwei Anteile zu je 25 % in die Liquidation gehen; die verbleibenden Anteile zu je 25 % sollen der autonomen Mengenentstehung und Preisgewinnung bei Ein- und Auszahlungen dienen. Die Bot-Wallet soll mit bereitgestelltem TON zum Start beitragen; die KI soll für Nutzer kostenlos bleiben.
+Vorgabe für jede der drei Einzelwährungen und den daraus zusammengesetzten vierten Coin: 100 % werden dezentral in zwei Hälften zu je 50 % und insgesamt vier Bereiche zu je 25 % geteilt:
 
-Die Liquidität soll dauerhaft gesperrt und nicht von Menschen entnommen werden; Swaps dürfen die Tokenbestände im Pool verändern. AXF soll nicht allein gestakt werden; für eine normale Staking-Rendite ist laut Vorgabe zunächst ein Pool mit einer anderen Währung erforderlich. Wie die dauerhafte Sperre, Staking und deren Zusammenspiel technisch umgesetzt werden, ist noch festzulegen.
+| Anteil | Aufteilung | Zweck |
+| --- | --- | --- |
+| 25 % | 12,5 % Einzahlung + 12,5 % Auszahlung | Supply-Entstehung, ausgehend von Supply 0 |
+| 25 % | 12,5 % Kauf + 12,5 % Verkauf/Swap | Preisentwicklung |
+| 25 % | 12,5 % Liquiditätswachstum + 12,5 % autonomes Guardian-/Bot-/MTS-Rechnen, Speicher- und Werte-Tokenisieren sowie Flashloan-/Arbitrage-Marge | Poolbestände dürfen sich durch Swaps ändern; LP-Liquidität bleibt dauerhaft gegen menschliche Entnahme gesperrt |
+| 25 % | 12,5 % Staking + 12,5 % Mining | Getrennte Ertragsbereiche |
 
-Der Admin soll unabhängig vom autonomen Betrieb ein Minting-Recht behalten. Die Ausgabe soll sich am Liquiditätswert statt an einer festen Supply-Obergrenze orientieren. Die Berechtigung muss technisch im Contract festgelegt werden; Urheberrechte allein verleihen keine On-Chain-Rechte. Zusätzliches Minting kann bestehende Anteile oder den Marktpreis verwässern.
+Der Start soll bei null Liquidität, Preis und Supply erfolgen. Nutzer sollen für KI nicht zahlen müssen. Das Admin-Minting-Recht soll neben dem autonomen Betrieb bestehen und die Ausgabe am realen Liquiditätswert statt an einer vorgegebenen Supply-Obergrenze ausrichten. AXF selbst soll nicht isoliert gestakt werden; Staking setzt einen Pool mit einer weiteren Währung voraus.
 
-Diese Vorgabe ist noch keine ausführbare Formel: Die Bezugsgröße der 25 %, die Bedeutung der beiden Liquidationsanteile, die erstmalige Tokenmenge, die Messung des Liquiditätswerts und der konkrete Mechanismus für Ein- und Auszahlungen sind nicht festgelegt. Eine prozentuale Erhöhung eines Nullwerts bleibt null. Ein handelbarer Marktpreis und Gewinne entstehen nicht allein durch eine Formel oder Interoperabilität und können nicht garantiert werden. Bis diese Fragen geklärt und die Umsetzung geprüft ist, dürfen daraus keine automatischen Transaktionen oder behaupteten Renditen abgeleitet werden.
+Diese Tabelle hält die angegebene Prozentverteilung fest, ist aber noch keine ausführbare Contract-Formel. Insbesondere fehlen die exakte Berechnungsbasis pro Ereignis, Preis-/Liquiditätsbewertung, Reihenfolge und Rundung, die anfängliche Erzeugung aus lauter Nullwerten und die technische, dauerhaft nicht entziehbare LP-Sperre. Urheberrecht allein setzt kein On-Chain-Minting-Recht; das muss im Contract hinterlegt werden. Eine Wallet kann keine Werte ohne reale Transaktionen oder externe Erlöse erzeugen, und ein wachsender Marktpreis oder Gewinn ist nicht garantiert. Bis Contracts, Tests und Sicherheitsprüfung fertig sind, darf keine automatische Ausgabe, Staking-Rendite oder Arbitrage als live behauptet werden.
+
+## Signaturpflicht für TON-Transaktionen
+
+Alle TGRAM-eigenen TON- und Jetton-Transfers gehen über TON Connect und akzeptieren die aktive verbundene TON-Connect-Wallet (zum Beispiel Tonkeeper, MyTonWallet oder Gram Wallet). Vor der Transaktion prüft die App die aktuelle Wallet-Adresse und das passende Mainnet-/Testnet-Netz; danach muss jeder einzelne Transfer im Wallet bestätigt werden. Die App speichert oder verwendet keine Signaturschlüssel. Der STON.fi-Handel wird separat geöffnet und ist nicht Teil dieser TGRAM-Sitzung: dort muss dieselbe Adresse verbunden und jeder Swap eigens bestätigt werden. TGRAM kann Wallet-Auswahl oder Signaturdialoge der externen STON.fi-Seite nicht erzwingen.
 
 ## Umsetzung im Code
 

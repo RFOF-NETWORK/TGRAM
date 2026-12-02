@@ -46,6 +46,11 @@ export function initParallelTonConnect(config: TgramDualStackConfig) {
   });
 
   async function sendParallelTonTransfer(amountTon: number) {
+    const wallet = tonConnectUI.wallet;
+    const account = tonConnectUI.account;
+    if (!tonConnectUI.connected || !wallet || !account) {
+      throw new Error('Bitte zuerst eine TON-Connect-Wallet verbinden.');
+    }
     if (typeof amountTon !== 'number' || !Number.isFinite(amountTon) || amountTon <= 0 || amountTon > 1_000_000) {
       throw new Error('Ungueltiger TON-Betrag');
     }
@@ -53,6 +58,7 @@ export function initParallelTonConnect(config: TgramDualStackConfig) {
     if (nanoTon === '0') throw new Error('Ungueltiger TON-Betrag');
     return await tonConnectUI.sendTransaction({
       validUntil: Math.floor(Date.now() / 1000) + 300,
+      network: account.chain,
       messages: [{ address: config.vaultAddress, amount: nanoTon }]
     });
   }

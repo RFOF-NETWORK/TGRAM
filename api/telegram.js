@@ -7,6 +7,7 @@ const userdb = require("./_userdb");
 const cells = require("./_cells");
 const { getExtension } = require("./extension");
 const github = require("./_github");
+const { paymentEvent, refundEvent, saveEvent } = require("./_star_store");
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
 const SECRET = process.env.TELEGRAM_WEBHOOK_SECRET || "";
@@ -249,12 +250,19 @@ async function handle(msg) {
   const reply = (id, text, extra = {}) => sendReply(id, text, extra, uid);
   if (msg.successful_payment) {
     const p = msg.successful_payment;
+    if (process.env.DATABASE_URL) await saveEvent(paymentEvent(p, msg.from?.id));
     if (isAxfPayload(p.invoice_payload, uid)) {
       const c = await axfClaims(uid, { fresh: true }).catch(() => null);
       return reply(chatId, `Danke! ${p.total_amount} Stars -> ${p.total_amount * AXF_PER_STAR} AXF.` + (c ? `\n${axfStatus(c)}` : ""));
     }
     const b = await balance(uid);
     return reply(chatId, `Danke! ${p.total_amount} Stars erhalten. Credits: ${b.available}.`);
+  }
+  if (msg.refunded_payment && process.env.DATABASE_URL) {
+    const payment = msg.refunded_payment;
+    if (payment.currency !== "XTR") throw new Error("Ungueltige XTR-Erstattung");
+    await saveEvent(refundEvent(payment.telegram_payment_charge_id, payment.total_amount));
+    return reply(chatId, "Deine Stars-Zahlung wurde erstattet.");
   }
   const text = (msg.text || "").trim();
   const [cmdRaw, ...rest] = text.split(" ");
@@ -485,6 +493,7 @@ const handler = async (req, res) => {
     }
   } catch (e) {
     console.error("telegram webhook error", e);
+    if (process.env.DATABASE_URL) return res.status(500).json({ ok: false, error: "webhook processing failed" });
   }
   return res.status(200).json({ ok: true });
 };
