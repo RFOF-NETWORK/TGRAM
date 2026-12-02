@@ -1,13 +1,13 @@
 # Workflow Doctor Report
 
-- Workflow: `Scorecard`
-- Run: `None`
-- Time: 2026-11-28T04:54:32.325921+00:00
+- Workflow: `CI`
+- Run: `46813959210`
+- Time: 2026-12-02T19:48:23.859657+00:00
 
-## [SOLVED] scorecard-gcr-billing
-- Diagnose: Old scorecard-action version pulls its image from gcr.io, which is no longer available.
-- Loesung: Use ossf/scorecard-action@v2.6.0 (image on ghcr.io).
-- Auto-Fix: report only (manual/known solution)
+## [OPEN] unknown
+- Diagnose: No known pattern matched. Add a new entry to known_fixes once solved.
+- Loesung: offen
+- Auto-Fix: none
 ```
-gcr.io/openssf/scorecard-action:v2.4.0'
+
 ```
