@@ -61,3 +61,17 @@ jobs:
           git add CyberNode-status.json || true
           git commit -m "Auto-update CyberNode-status.json [skip ci]" || echo "No changes"
           git push || echo "No changes to push"
+
+      # ========================================================
+      # 24/7 SERVERLESS CLOUD-SYNC (Dein echtes Backend)
+      # ========================================================
+      - name: Setup Python for Cloud Sync
+        run: pip install requests
+
+      - name: Run Cloud Sync to Cloudflare
+        run: python cloud_sync.py
+        env:
+          # Diese Secrets müssen in GitHub (Settings > Secrets) eingetragen werden!
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_KV_NAMESPACE_ID: ${{ secrets.CLOUDFLARE_KV_NAMESPACE_ID }}
