@@ -16,6 +16,10 @@
     .profile-avatar { width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--primary); background: var(--card); color: var(--primary); font-size: 1.6rem; font-weight: 700; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; padding: 0; }
     .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
+    .rfof-socket { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
+    .rfof-socket > span:last-of-type { flex: 1; min-width: 0; }
+    .rfof-led { width: 10px; height: 10px; border-radius: 50%; background: #4b5563; flex: none; }
+    .rfof-led.on { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
     h2, h3 { color: var(--primary); margin-top: 0; font-weight: 600; }
     .btn { background: linear-gradient(90deg, #229ed9, #0284c7); border: none; color: var(--text); padding: 0.8rem; border-radius: 8px; font-weight: bold; cursor: pointer; width: 100%; margin-top: 0.5rem; font-family: monospace; display: block; text-align: center; text-decoration: none; box-sizing: border-box; }
     .btn:active { opacity: 0.8; }
@@ -184,6 +188,7 @@
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.5 2.6a.6.6 0 0 1 1 0l2.6 5.3 5.8.9a.6.6 0 0 1 .3 1l-4.2 4.1 1 5.8a.6.6 0 0 1-.9.6L12 17.6l-5.2 2.7a.6.6 0 0 1-.9-.6l1-5.8-4.2-4.1a.6.6 0 0 1 .3-1l5.8-.9z"/></symbol>
     <symbol id="i-bot" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4M8 14h.01M16 14h.01"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-6 6 6 6 0 0 1-6-6V8zM12 17v5"/></symbol>
   </svg>
 
   <header class="app-header">
@@ -848,6 +853,24 @@
     <button class="btn btn-danger" type="button" onclick="globalLogout()">Globaler Logout</button>
   </section>
 
+  <!-- ================= RFOF KABEL-BOX ================= -->
+  <section id="view-rfof" data-view class="hidden" aria-label="RFOF Kabel-Box">
+    <div class="card">
+      <h3>RFOF Kabel-Box</h3>
+      <p class="muted">TGRAM ist die Box mit den Steckdosen, rfof-mining-blockchain ist das Kabel. Jede Dose ist ein Endpunkt der RFOF-Node-API (ABI v1.1.0, 16 Steckdosen).</p>
+      <p class="muted" id="rfof-plug-status">Pruefe Verbindung ...</p>
+    </div>
+    <div class="card">
+      <h3>Steckdosen</h3>
+      <div class="list" id="rfof-sockets"><p class="muted">Laedt ...</p></div>
+    </div>
+    <div class="card">
+      <h3>rApp Center (geteilt)</h3>
+      <p class="muted">Ein Center fuer das ganze Oekosystem: Wallet-UI, TGRAM und PRAI-MTK-NEC lesen dieselbe Registry. Fremde Apps erscheinen dort erst nach dem Voting (3 Stimmen) - bis dahin nur als Repo im Profil.</p>
+      <div class="list" id="rfof-registry"><p class="muted">Laedt ...</p></div>
+    </div>
+  </section>
+
   <nav class="bottom-nav" aria-label="Hauptnavigation">
     <button type="button" data-nav="stars" onclick="showTab('stars')" aria-label="MTS: MAJOR und Telegram Stars"><span class="mts-label">MTS<svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></span></button>
     <button type="button" data-nav="home" aria-current="page" onclick="showTab('home')"><svg class="icon"><use href="#i-home"/></svg>Home</button>
@@ -858,6 +881,7 @@
     <button type="button" data-nav="mining" onclick="showTab('mining')"><svg class="icon"><use href="#i-chart"/></svg>Mine</button>
     <button type="button" data-nav="browser" onclick="showTab('browser')"><svg class="icon"><use href="#i-globe"/></svg>Browser</button>
     <button type="button" data-nav="docs" onclick="showTab('docs')"><svg class="icon"><use href="#i-book"/></svg>Docs</button>
+    <button type="button" data-nav="rfof" onclick="showTab('rfof')" aria-label="RFOF Kabel-Box"><svg class="icon"><use href="#i-plug"/></svg>RFOF</button>
   </nav>
 
   <dialog id="explorer-dialog" aria-labelledby="explorer-title">
@@ -996,7 +1020,7 @@
     }
 
     // --- V4.1 Navigation ---
-    const VIEWS = ['home', 'dex', 'tc', 'launchpad', 'staking', 'mining', 'browser', 'docs', 'verlauf', 'profil', 'stars'];
+    const VIEWS = ['home', 'dex', 'tc', 'launchpad', 'staking', 'mining', 'browser', 'docs', 'verlauf', 'profil', 'stars', 'rfof'];
     const EXT_API = TGRAM_API.replace(/\/copilot$/, '/extension');
     const BROWSER_QUICK = [
       ['Handel & Liquidität', [
@@ -1421,6 +1445,124 @@
       document.getElementById('fee-fwd').textContent = fmt(r.fwd);
       document.getElementById('fee-total').textContent = '≈ ' + fmt(r.fwd + WALLET_GAS_NANO);
     }
+    // --- RFOF Kabel-Box: ein Kabel, 16 Steckdosen + geteiltes rApp Center ---
+    const RFOF_API = TGRAM_API.replace(/\/copilot$/, '/rfof');
+    const RFOF_REGISTRY_URL = 'https://rfof-network.github.io/rfof-mining-blockchain/web/apps/rapp-registry.json';
+
+    function rfofStoredSession() {
+      try {
+        const stored = JSON.parse(localStorage.getItem('rfof.connect.v1') || 'null');
+        return stored && stored.session && Date.now() < Number(stored.exp) ? stored : null;
+      } catch { return null; }
+    }
+
+    async function rfofApi(payload) {
+      const sess = rfofStoredSession();
+      const res = await fetch(RFOF_API, {
+        method: payload ? 'POST' : 'GET',
+        headers: { 'content-type': 'application/json' },
+        body: payload ? JSON.stringify({ ...payload, session: sess ? sess.session : '' }) : undefined,
+      });
+      return res.json();
+    }
+
+    async function callSocket(socketId, { params = {}, body = null, confirmText = null } = {}) {
+      const sock = document.getElementById('rfof-result');
+      try {
+        if (confirmText && !confirm(confirmText)) return;
+        const data = await rfofApi({ action: 'call', socket: socketId, params, body });
+        if (sock) sock.textContent = socketId + ' -> ' + JSON.stringify(data).slice(0, 600);
+        return data;
+      } catch {
+        if (sock) sock.textContent = socketId + ' -> Fehler (Kabel/Node nicht erreichbar)';
+      }
+    }
+
+    async function loadRfofSockets() {
+      const status = document.getElementById('rfof-plug-status');
+      const list = document.getElementById('rfof-sockets');
+      if (!status || !list) return;
+      try {
+        const data = await rfofApi(null);
+        const sess = rfofStoredSession();
+        status.textContent = (data.plugged
+          ? 'Kabel eingesteckt: RFOF-Node erreichbar.'
+          : 'Kabel noch nicht eingesteckt: RFOF_NODE_URL ist nicht gesetzt (Vercel-Env).') +
+          (sess ? ' Session aktiv als ' + sess.user + ' (Login-Seite).' : '');
+        list.innerHTML = '';
+        for (const sock of (data.sockets || [])) {
+          const item = document.createElement('div');
+          item.className = 'rfof-socket';
+          const led = document.createElement('span');
+          led.className = 'rfof-led' + (data.plugged ? ' on' : '');
+          const name = document.createElement('span');
+          name.innerHTML = '<b></b><i class="muted"></i>';
+          name.querySelector('b').textContent = sock.id + ' (' + sock.method + ')';
+          name.querySelector('i').textContent = sock.path + (sock.auth ? ' - mit Session' : '');
+          const btn = document.createElement('button');
+          btn.className = 'btn btn-ghost';
+          btn.type = 'button';
+          btn.textContent = sock.method === 'GET' ? 'Testen' : 'Aufrufen';
+          btn.addEventListener('click', () => {
+            const params = {};
+            const match = sock.path.match(/\{(\w+)\}/);
+            if (match) {
+              const value = prompt('Wert fuer ' + match[1] + ':');
+              if (value == null) return;
+              params[match[1]] = value;
+            }
+            callSocket(sock.id, {
+              params,
+              body: sock.method === 'POST' ? {} : null,
+              confirmText: sock.method === 'POST' ? 'POST-Befehl ' + sock.id + ' an die RFOF-Node erlauben?' : null,
+            });
+          });
+          item.appendChild(led);
+          item.appendChild(name);
+          item.appendChild(btn);
+          list.appendChild(item);
+        }
+        const result = document.createElement('pre');
+        result.id = 'rfof-result';
+        result.className = 'muted';
+        list.appendChild(result);
+      } catch {
+        status.textContent = 'Kabel-Box nicht erreichbar - TGRAM bleibt voll funktionsfaehig (Serverless parallel).';
+      }
+    }
+
+    async function loadRfofRegistry() {
+      const list = document.getElementById('rfof-registry');
+      if (!list) return;
+      try {
+        const res = await fetch(RFOF_REGISTRY_URL, { cache: 'no-cache' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        list.innerHTML = '';
+        for (const app of (data.apps || [])) {
+          const item = document.createElement('div');
+          item.className = 'rfof-socket';
+          const name = document.createElement('span');
+          name.innerHTML = '<b></b>';
+          name.querySelector('b').textContent = app.name + (app.builtIn ? ' [vorinstalliert]' : ' [Voting]');
+          const desc = document.createElement('span');
+          desc.className = 'muted';
+          desc.textContent = app.desc ? ' - ' + app.desc : '';
+          name.appendChild(desc);
+          const open = document.createElement('a');
+          open.href = app.url;
+          open.target = '_blank';
+          open.rel = 'noopener noreferrer';
+          open.textContent = 'Offnen';
+          item.appendChild(name);
+          item.appendChild(open);
+          list.appendChild(item);
+        }
+      } catch {
+        list.innerHTML = '<p class="muted">Registry nicht erreichbar - lokal bleibt alles voll funktionsfaehig.</p>';
+      }
+    }
+
     function showTab(name) {
       if (name === 'stars') setTimeout(updateMsgFee, 0);
       if (location.hash !== '#' + name) location.hash = name;
@@ -1441,6 +1583,7 @@
       if (name === 'docs') { renderPlan(); runGuardian(); }
       if (name === 'stars') loadStars();
       if (name === 'browser') renderBrowser();
+      if (name === 'rfof') { loadRfofSockets(); loadRfofRegistry(); }
       if (name === 'launchpad') { loadExtension(); loadLaunches(); renderMajor(); if (userAddress && !txCache.length) loadHistory().then(renderMajor); }
       window.scrollTo(0, 0);
     }

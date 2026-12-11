@@ -87,6 +87,7 @@
         <a href="./index.html">Zurück zu TGRAM</a>
         <button type="button" id="logout-btn">Abmelden</button>
       </div>
+      <p class="muted" id="rfof-status">RFOF-Kabel: wird nach dem Login eingesteckt ...</p>
     </section>
 
     <p id="msg" role="status" aria-live="polite"></p>
@@ -227,13 +228,74 @@
       }
     });
 
+    // --- RFOF-Kabel: ein Account, eine Session über alle RFOF-Frontends ---
+    // Maske tg<hex12> = "tg" + SHA-256 der Supabase-User-ID [0:12], nie Klartext.
+    // Geräte-Passwort: 32 Byte CSPRNG, nur lokal (rfof.connect.pw.v1).
+    // Session: rfof.connect.v1 = { user, session, exp }. Register ist 409-tolerant.
+    async function rfofMask(userId) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(userId));
+      return "tg" + [...new Uint8Array(buf)].slice(0, 6).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function rfofDevicePassword() {
+      let pw = localStorage.getItem("rfof.connect.pw.v1");
+      if (!pw) {
+        const bytes = new Uint8Array(32);
+        crypto.getRandomValues(bytes);
+        pw = [...bytes].map(b => b.toString(16).padStart(2, "0")).join("");
+        localStorage.setItem("rfof.connect.pw.v1", pw);
+      }
+      return pw;
+    }
+
+    async function rfofCall(socket, body) {
+      const r = await fetch("/api/rfof", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "call", socket, body }),
+      });
+      return { status: r.status, data: await r.json().catch(() => ({})) };
+    }
+
+    async function ensureRfofSession(user) {
+      const statusEl = $("rfof-status");
+      try {
+        const mask = await rfofMask(user.id);
+        const pw = rfofDevicePassword();
+        const reg = await rfofCall("register", { user: mask, password: pw });
+        if (reg.status !== 200 && reg.status !== 409) throw new Error("register " + reg.status);
+        const login = await rfofCall("login", { user: mask, password: pw });
+        if (login.status !== 200 || !login.data.token) throw new Error("login " + login.status);
+        localStorage.setItem("rfof.connect.v1", JSON.stringify({
+          user: mask,
+          session: login.data.token,
+          exp: Date.now() + 24 * 3600 * 1000,
+        }));
+        if (statusEl) statusEl.textContent = "RFOF-Kabel eingesteckt: Session aktiv als " + mask + ".";
+      } catch {
+        if (statusEl) statusEl.textContent = "RFOF-Kabel nicht eingesteckt (Node/Box nicht erreichbar) - TGRAM laeuft weiter.";
+      }
+    }
+
+    function rfofUnplug() {
+      try {
+        const stored = JSON.parse(localStorage.getItem("rfof.connect.v1") || "null");
+        if (stored && stored.session) {
+          navigator.sendBeacon && navigator.sendBeacon("/api/rfof", JSON.stringify({ action: "call", socket: "accountLogout", session: stored.session }));
+        }
+      } catch {}
+      localStorage.removeItem("rfof.connect.v1");
+      localStorage.removeItem("rfof.connect.pw.v1");
+    }
+
     $("logout-btn").addEventListener("click", async () => {
+      rfofUnplug();
       await supabase.auth.signOut();
       say("Abgemeldet.", "ok");
     });
 
     supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) showAccount(session.user); else showAuth();
+      if (session?.user) { showAccount(session.user); ensureRfofSession(session.user); } else showAuth();
     });
   </script>
 </body>

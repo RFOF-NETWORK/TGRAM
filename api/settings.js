@@ -16,7 +16,7 @@ const PUBLIC_GROUPS = [
   ["SSH (öffentlich)", [/^(ED|ECDSA|RSA)_(PUB|SHA)(_\d+)*$/]],
   ["TGRAM Besitzer", [/^TGRAM_OWNER_(DOMAIN|RAW_PREFIX)(_\d+)*$/, /^TGRAM_SUPPORTED_TOKENS$/]],
   ["TON", [/^TON_MULTISIG_VAULT$/, /^TONCONNECT_MANIFEST_URL\d*(_\d+)*$/, /^TONCENTER_RPC_URL(_\d+)*$/]],
-  ["RFOF Netzwerk", [/^RFOF_EBENE\d_(GITHUB_URL|MAIN_DOMAIN|SUBDOMAINS)$/]],
+  ["RFOF Netzwerk", [/^RFOF_EBENE\d_(GITHUB_URL|MAIN_DOMAIN|SUBDOMAINS)$/, /^RFOF_NODE_(URL|TIMEOUT_MS)$/]],
   ["Supabase (öffentlich)", [/^SUPABASE_URL$/, /^SUPABASE_PROJECT_REF$/, /^SUPABASE_PUBLISHABLE_KEY$/]],
   ["KI", [/^GEMINI_ACTIVE_MODEL(_\d+)*$/]],
 ];
