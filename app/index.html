@@ -445,15 +445,8 @@
     <div class="hidden" data-pane="br:rapps">
       <div class="card">
         <h3>RFOF rApp Center</h3>
-        <p class="muted" style="margin-top:0;">Alle RFOF-NETWORK-Repos als TGRAM Mini Apps. Web-rApps laufen direkt hier, die Android-Projekte (Kotlin) stehen als Quellcode bereit.</p>
-        <div class="list" aria-label="RFOF rApps">
-          <div class="list-row"><span><b>TGRAM</b> · Hub, Wallet, Browser</span><a href="https://github.com/RFOF-NETWORK/TGRAM" target="_blank" rel="noopener noreferrer">Quellcode</a></div>
-          <div class="list-row"><span><b>PRAI-MTK-NEC</b> · rApp</span><button class="tab-btn" type="button" style="flex:0 0 auto; width:auto;" onclick="setPane('br','praimtknec')">Öffnen</button></div>
-          <div class="list-row"><span><b>rfof-network.github.ton</b> · PRAIAI Web</span><button class="tab-btn" type="button" style="flex:0 0 auto; width:auto;" onclick="openRapp('rfof-network.github.ton', 'https://rfof-network.github.io/rfof-network.github.ton/')">Öffnen</button></div>
-          <div class="list-row"><span><b>TON-Coin</b> · Tolk Contracts</span><span><span class="muted">Pages: Quelle auf GitHub Actions umstellen</span> · <a href="https://github.com/RFOF-NETWORK/TON-Coin" target="_blank" rel="noopener noreferrer">Quellcode</a></span></div>
-          <div class="list-row"><span><b>MajoranaQubitBytes-</b> · Android (Kotlin)</span><a href="https://github.com/RFOF-NETWORK/MajoranaQubitBytes-" target="_blank" rel="noopener noreferrer">Quellcode</a></div>
-          <div class="list-row"><span><b>RFOF-NETWORK-CORE</b> · Android (Kotlin) + Contracts</span><a href="https://github.com/RFOF-NETWORK/RFOF-NETWORK-CORE" target="_blank" rel="noopener noreferrer">Quellcode</a></div>
-        </div>
+        <p class="muted" style="margin-top:0;">Alle RFOF-NETWORK-Repos als TGRAM Mini Apps. Web-rApps laufen direkt hier, die Android-Projekte (Kotlin) stehen als Quellcode bereit. Liest dieselbe Registry wie Zentrum, RFOF-View und PRAI-MTK-NEC - gleiche rApps, gleiche Menge, gleiche Reihenfolge.</p>
+        <div class="list" id="brapps-list" aria-label="RFOF rApps"><p class="muted">Laedt ...</p></div>
       </div>
       <div class="card embed hidden" id="rapp-pane">
         <div class="embed-bar"><span id="rapp-current"></span><a id="rapp-external" target="_blank" rel="noopener noreferrer">Extern öffnen</a></div>
@@ -1531,6 +1524,68 @@
       }
     }
 
+    let brRegistryLoaded = false;
+    async function loadBrowserRegistry() {
+      const list = document.getElementById('brapps-list');
+      if (!list || brRegistryLoaded) return;
+      try {
+        const res = await fetch(RFOF_REGISTRY_URL, { cache: 'no-cache' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        list.innerHTML = '';
+        for (const app of (data.apps || [])) {
+          const item = document.createElement('div');
+          item.className = 'rfof-socket';
+          const name = document.createElement('span');
+          name.innerHTML = '<b></b>';
+          name.querySelector('b').textContent = app.name + (app.builtIn ? ' [vorinstalliert]' : ' [Voting]');
+          const desc = document.createElement('span');
+          desc.className = 'muted';
+          desc.textContent = app.desc ? ' - ' + app.desc : '';
+          name.appendChild(desc);
+          item.appendChild(name);
+          if (typeof app.url === 'string' && /^https?:\/\//i.test(app.url)) {
+            const open = document.createElement('button');
+            open.type = 'button';
+            open.className = 'tab-btn';
+            open.style.flex = '0 0 auto';
+            open.style.width = 'auto';
+            open.textContent = '\u00d6ffnen';
+            open.addEventListener('click', function () { openRapp(app.name, app.url); });
+            item.appendChild(open);
+            const web = document.createElement('a');
+            web.href = app.url;
+            web.target = '_blank';
+            web.rel = 'noopener noreferrer';
+            web.textContent = 'Web';
+            item.appendChild(web);
+          } else {
+            const bad = document.createElement('span');
+            bad.className = 'muted';
+            bad.textContent = 'Web (ungueltige URL)';
+            item.appendChild(bad);
+          }
+          if (app.apk && typeof app.apk === 'string' && /^https?:\/\//i.test(app.apk)) {
+            const apk = document.createElement('a');
+            apk.href = app.apk;
+            apk.target = '_blank';
+            apk.rel = 'noopener noreferrer';
+            apk.textContent = 'APK';
+            item.appendChild(apk);
+          } else {
+            const apk = document.createElement('span');
+            apk.className = 'muted';
+            apk.textContent = 'APK folgt';
+            item.appendChild(apk);
+          }
+          list.appendChild(item);
+        }
+        brRegistryLoaded = true;
+      } catch {
+        list.innerHTML = '<p class="muted">Registry nicht erreichbar - lokal bleibt alles voll funktionsfaehig.</p>';
+      }
+    }
+
     async function loadRfofRegistry() {
       const list = document.getElementById('rfof-registry');
       if (!list) return;
@@ -1615,6 +1670,7 @@
         if (frame && !frame.src) frame.src = frame.dataset.src;
       });
       document.querySelectorAll(`[data-pane-btn^="${group}:"]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.paneBtn === `${group}:${pane}`)));
+      if (group === 'br' && pane === 'rapps') loadBrowserRegistry();
     }
 
     function txFooterHtml(tx) {
