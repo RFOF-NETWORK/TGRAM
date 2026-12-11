@@ -31,5 +31,6 @@ test("contract list distinguishes account status, verification and missing deplo
 
   await context.renderContracts(true);
   assert.doesNotMatch(box.innerHTML, /Kontostatus nicht verfügbar/);
-  assert.equal(calls, 4);
+  // CONTRACTS now carries 9 entries, 3 of them with an on-chain address (1 fetch each per render).
+  assert.equal(calls, 6);
 });

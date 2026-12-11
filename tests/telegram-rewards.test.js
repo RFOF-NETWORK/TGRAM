@@ -3,6 +3,18 @@ const assert = require("node:assert/strict");
 
 test("AI replies distinguish temporary points and vault context from real payments", async () => {
   const economyPath = require.resolve("../api/_economy");
+  // The handler also talks to the user database (rate brake + logging); stub it like _economy.
+  const userdbPath = require.resolve("../api/_userdb");
+  require.cache[userdbPath] = {
+    id: userdbPath,
+    filename: userdbPath,
+    loaded: true,
+    exports: {
+      touchUser: async () => ({}),
+      rateHit: async () => true,
+      logEvent: async () => {},
+    },
+  };
   let transactions = [];
   require.cache[economyPath] = {
     id: economyPath,
@@ -16,12 +28,13 @@ test("AI replies distinguish temporary points and vault context from real paymen
       explorerLinks: (hash) => ({ tonviewer: `https://tonviewer.com/transaction/${hash}`, tonscan: `https://tonscan.org/tx/${hash}` }),
       botLatestTx: async () => ({ hash: "vault-hash", fee: 0.01 }),
       rewardAI: () => ({ earned: 1, total: 1 }),
+      withRequest: (req, fn) => fn(),
     },
   };
   const originalToken = process.env.TELEGRAM_BOT_TOKEN;
   const originalSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
   process.env.TELEGRAM_BOT_TOKEN = "test";
-  delete process.env.TELEGRAM_WEBHOOK_SECRET;
+  process.env.TELEGRAM_WEBHOOK_SECRET = "test-secret";
   const messages = [];
   const originalFetch = global.fetch;
   global.fetch = async (url, options) => {
@@ -30,8 +43,8 @@ test("AI replies distinguish temporary points and vault context from real paymen
   };
   try {
     const handler = require("../api/telegram");
-    const req = { method: "POST", headers: {}, body: { message: { chat: { id: 1 }, from: { id: 1 }, text: "/ask hallo" } } };
-    const res = { status() { return this; }, json() { return this; } };
+    const req = { method: "POST", headers: { "x-telegram-bot-api-secret-token": "test-secret" }, body: { message: { chat: { id: 1 }, from: { id: 1 }, text: "/ask hallo" } } };
+    const res = { status() { return this; }, json() { return this; }, end() { return this; } };
     await handler(req, res);
     assert.match(messages[0].text, /keine Telegram Stars/);
     assert.match(messages[0].text, /Letzte Vault-Transaktion \(kein Nachweis fuer diese Antwort\)/);
@@ -44,6 +57,7 @@ test("AI replies distinguish temporary points and vault context from real paymen
   } finally {
     global.fetch = originalFetch;
     delete require.cache[economyPath];
+    delete require.cache[userdbPath];
     delete require.cache[require.resolve("../api/telegram")];
     if (originalToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
     else process.env.TELEGRAM_BOT_TOKEN = originalToken;
