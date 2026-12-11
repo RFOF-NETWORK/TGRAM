@@ -31,5 +31,7 @@ test("contract list distinguishes account status, verification and missing deplo
 
   await context.renderContracts(true);
   assert.doesNotMatch(box.innerHTML, /Kontostatus nicht verfügbar/);
+  // CONTRACTS carries 8 entries; only the two owner wallets have an on-chain address (1 fetch each per render).
+  // The foreign AXF minter was removed; AXF is the owner's not-yet-deployed contract (source rows only).
   assert.equal(calls, 4);
 });

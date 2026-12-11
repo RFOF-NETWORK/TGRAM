@@ -16,6 +16,10 @@
     .profile-avatar { width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--primary); background: var(--card); color: var(--primary); font-size: 1.6rem; font-weight: 700; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; padding: 0; }
     .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; margin-bottom: 1rem; }
+    .rfof-socket { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
+    .rfof-socket > span:last-of-type { flex: 1; min-width: 0; }
+    .rfof-led { width: 10px; height: 10px; border-radius: 50%; background: #4b5563; flex: none; }
+    .rfof-led.on { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
     h2, h3 { color: var(--primary); margin-top: 0; font-weight: 600; }
     .btn { background: linear-gradient(90deg, #229ed9, #0284c7); border: none; color: var(--text); padding: 0.8rem; border-radius: 8px; font-weight: bold; cursor: pointer; width: 100%; margin-top: 0.5rem; font-family: monospace; display: block; text-align: center; text-decoration: none; box-sizing: border-box; }
     .btn:active { opacity: 0.8; }
@@ -184,6 +188,7 @@
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
     <symbol id="i-star" viewBox="0 0 24 24"><path d="M11.5 2.6a.6.6 0 0 1 1 0l2.6 5.3 5.8.9a.6.6 0 0 1 .3 1l-4.2 4.1 1 5.8a.6.6 0 0 1-.9.6L12 17.6l-5.2 2.7a.6.6 0 0 1-.9-.6l1-5.8-4.2-4.1a.6.6 0 0 1 .3-1l5.8-.9z"/></symbol>
     <symbol id="i-bot" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M12 8V4M8 14h.01M16 14h.01"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-6 6 6 6 0 0 1-6-6V8zM12 17v5"/></symbol>
   </svg>
 
   <header class="app-header">
@@ -287,7 +292,7 @@
       </div>
       <div id="perp-signal" class="list" style="margin-top:0.6rem;" aria-live="polite"><p class="muted" style="margin:0;">Noch kein Signal.</p></div>
       <a class="btn btn-ghost" id="perp-open" href="https://app.storm.trade/" target="_blank" rel="noopener noreferrer">Storm Trade öffnen (echte Order)</a>
-      <h4 style="margin:1rem 0 0.4rem;">Paper-Trading · 1.000 $ Spielgeld</h4>
+      <h4 style="margin:1rem 0 0.4rem;">Paper-Trading · 1.000 $ RFOF Gaming Currency</h4>
       <p class="muted" style="margin-top:0;">Teste das KI-Signal ohne Risiko: Einstieg und Ausstieg zum echten Live-Kurs, Gewinn und Verlust werden gespeichert. Ab kleinem Einsatz nach oben kämpfen.</p>
       <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
         <label for="paper-margin" class="muted">Einsatz $</label>
@@ -440,8 +445,10 @@
     <div class="hidden" data-pane="br:rapps">
       <div class="card">
         <h3>RFOF rApp Center</h3>
-        <p class="muted" style="margin-top:0;">Alle RFOF-NETWORK-Repos als TGRAM Mini Apps. Web-rApps laufen direkt hier, die Android-Projekte (Kotlin) stehen als Quellcode bereit.</p>
-        <div class="list" aria-label="RFOF rApps">
+        <p class="muted" style="margin-top:0;">Alle RFOF-NETWORK-Repos als TGRAM Mini Apps. Web-rApps laufen direkt hier, die Android-Projekte (Kotlin) stehen als Quellcode bereit. Liest dieselbe Registry wie Zentrum, RFOF-View und PRAI-MTK-NEC - gleiche rApps, gleiche Menge, gleiche Reihenfolge.</p>
+        <div class="list" id="brapps-list" aria-label="RFOF rApps"><p class="muted">Laedt ...</p></div>
+        <h4 class="muted" style="margin:0.8rem 0 0.3rem; font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em;">Quellcode</h4>
+        <div class="list" aria-label="RFOF Quellcode-Repos">
           <div class="list-row"><span><b>TGRAM</b> · Hub, Wallet, Browser</span><a href="https://github.com/RFOF-NETWORK/TGRAM" target="_blank" rel="noopener noreferrer">Quellcode</a></div>
           <div class="list-row"><span><b>PRAI-MTK-NEC</b> · rApp</span><button class="tab-btn" type="button" style="flex:0 0 auto; width:auto;" onclick="setPane('br','praimtknec')">Öffnen</button></div>
           <div class="list-row"><span><b>rfof-network.github.ton</b> · PRAIAI Web</span><button class="tab-btn" type="button" style="flex:0 0 auto; width:auto;" onclick="openRapp('rfof-network.github.ton', 'https://rfof-network.github.io/rfof-network.github.ton/')">Öffnen</button></div>
@@ -743,10 +750,45 @@
       <h3>Jetton-Transfers (NEC/BBC/AXF)</h3>
       <div class="list" id="jt-list"><p class="muted">Wallet verbinden, um Jetton-Transfers zu laden.</p></div>
     </div>
+    <div class="card">
+      <h3>PRAI-MTK-NEC · Dokumentation (Haupt, zusammengeführt)</h3>
+      <p class="muted">Von der PRAI-MTK-NEC-Website kopiert und hier hinzugefügt: SYSTEM-DOKUMENTATION &amp; ENTWICKLUNG — Alchemy 14 APIs, Byte-Matrix, Bonding Curves und souveräne Parität. Die vier Doku-Zugänge dort: Systemhandbuch &amp; 14 APIs · PRAI Guardian &amp; Axiome · Verfassungs-Artikel (§ 1–28) · Double-Proxy Sicherheits-Audit.</p>
+      <div class="list">
+        <div class="row"><span><strong>Node API</strong><br><span class="muted">Core JSON-RPC 2.0 Engine (eth_blockNumber)</span></span><span class="muted">Alchemy 14</span></div>
+        <div class="row"><span><strong>NFT API</strong><br><span class="muted">Verifikation &amp; Beglaubigung (§ 36 BeurkG)</span></span><span class="muted">Alchemy 14</span></div>
+        <div class="row"><span><strong>Prices API</strong><br><span class="muted">Live-Devisenkurse &amp; ZON Bonding Kurven</span></span><span class="muted">Alchemy 14</span></div>
+        <div class="row"><span><strong>Transfers API</strong><br><span class="muted">Historische Notariats- &amp; Geldbewegungen</span></span><span class="muted">Alchemy 14</span></div>
+      </div>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+        <a class="chip" href="https://rfof-network.github.io/PRAI-MTK-NEC/" target="_blank" rel="noopener noreferrer">PRAI-MTK-NEC öffnen (Dokumentation-Tab)</a>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Zentrum · PoWS-Dokumentation (zusammengeführt)</h3>
+      <p class="muted">Von der Wallet-UI des Zentrums kopiert und hier hinzugefügt: eine eigene Layer-1-Blockchain mit PoWS (Proof of Work &amp; Stake) — Mining und Staking verschmelzen zu einem einzigen Blockproduktionsprozess. Ops im Block: 0 OpStore (Cell) · 1 OpRent · 2 OpRegister · 3 OpTransfer. blockReward 50 RFOF · RentPricePerCell 10 · RentBlocksPerUnit 100 · Burn 0,5 %.</p>
+      <div class="list">
+        <div class="row"><span><strong>ABI &amp; Docs-View</strong><br><span class="muted">Alle 16 Endpunkte der Node-API direkt in der Wallet-UI ausführbar — Spezifikation sdk/abi/rfof-abi.json</span></span><span class="muted">Zentrum</span></div>
+        <div class="row"><span><strong>Konzept</strong><br><span class="muted">docs/konzept.md — PoWS-Konsensmodell, Cell-Modell, Tokenomics (Emission, Rent, Burn)</span></span><span class="muted">Zentrum</span></div>
+      </div>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+        <a class="chip" href="https://rfof-network.github.io/rfof-mining-blockchain/web/wallet-ui/index.html" target="_blank" rel="noopener noreferrer">Zentrum-Wallet öffnen (API &amp; Docs)</a>
+      </div>
+    </div>
   </section>
 
   <!-- ================= PROFIL ================= -->
   <section id="view-profil" data-view class="hidden" aria-label="Profil">
+    <div class="card">
+      <h3>Profil &amp; Repos</h3>
+      <p class="muted">Hauptorientiert an der PRAI-MTK-NEC-Website: dein Profil mit Repo-Speicher ist hier anklickbar und nach dem Anklicken voll einsehbar. Nichts wurde entfernt — nur zusammengeführt.</p>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.6rem">
+        <button class="btn" type="button" onclick="openProfileSite()">👤 Profil &amp; Repos öffnen</button>
+        <a class="chip" href="https://rfof-network.github.io/PRAI-MTK-NEC/" target="_blank" rel="noopener noreferrer">Haupt: PRAI-MTK-NEC</a>
+      </div>
+      <div class="list">
+        <a class="row" href="https://github.com/RFOF-NETWORK/TGRAM" target="_blank" rel="noopener noreferrer"><span><strong>TGRAM</strong><br><span class="muted">Flaggschiff · Web &amp; Telegram Mini App</span></span><span class="muted">Quellcode</span></a>
+      </div>
+    </div>
     <div class="card">
       <h3>Profil & Sitzungsverwaltung</h3>
       <div class="token-balance"><span>Telegram:</span><span id="profile-tg">–</span></div>
@@ -848,6 +890,24 @@
     <button class="btn btn-danger" type="button" onclick="globalLogout()">Globaler Logout</button>
   </section>
 
+  <!-- ================= RFOF KABEL-BOX ================= -->
+  <section id="view-rfof" data-view class="hidden" aria-label="RFOF Kabel-Box">
+    <div class="card">
+      <h3>RFOF Kabel-Box</h3>
+      <p class="muted">TGRAM ist die Box mit den Steckdosen, rfof-mining-blockchain ist das Kabel. Jede Dose ist ein Endpunkt der RFOF-Node-API (ABI v1.1.0, 16 Steckdosen).</p>
+      <p class="muted" id="rfof-plug-status">Pruefe Verbindung ...</p>
+    </div>
+    <div class="card">
+      <h3>Steckdosen</h3>
+      <div class="list" id="rfof-sockets"><p class="muted">Laedt ...</p></div>
+    </div>
+    <div class="card">
+      <h3>rApp Center (geteilt)</h3>
+      <p class="muted">Ein Center fuer das ganze Oekosystem: Wallet-UI, TGRAM und PRAI-MTK-NEC lesen dieselbe Registry. Fremde Apps erscheinen dort erst nach dem Voting (3 Stimmen) - bis dahin nur als Repo im Profil.</p>
+      <div class="list" id="rfof-registry"><p class="muted">Laedt ...</p></div>
+    </div>
+  </section>
+
   <nav class="bottom-nav" aria-label="Hauptnavigation">
     <button type="button" data-nav="stars" onclick="showTab('stars')" aria-label="MTS: MAJOR und Telegram Stars"><span class="mts-label">MTS<svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></span></button>
     <button type="button" data-nav="home" aria-current="page" onclick="showTab('home')"><svg class="icon"><use href="#i-home"/></svg>Home</button>
@@ -858,6 +918,7 @@
     <button type="button" data-nav="mining" onclick="showTab('mining')"><svg class="icon"><use href="#i-chart"/></svg>Mine</button>
     <button type="button" data-nav="browser" onclick="showTab('browser')"><svg class="icon"><use href="#i-globe"/></svg>Browser</button>
     <button type="button" data-nav="docs" onclick="showTab('docs')"><svg class="icon"><use href="#i-book"/></svg>Docs</button>
+    <button type="button" data-nav="rfof" onclick="showTab('rfof')" aria-label="RFOF Kabel-Box"><svg class="icon"><use href="#i-plug"/></svg>RFOF</button>
   </nav>
 
   <dialog id="explorer-dialog" aria-labelledby="explorer-title">
@@ -996,7 +1057,7 @@
     }
 
     // --- V4.1 Navigation ---
-    const VIEWS = ['home', 'dex', 'tc', 'launchpad', 'staking', 'mining', 'browser', 'docs', 'verlauf', 'profil', 'stars'];
+    const VIEWS = ['home', 'dex', 'tc', 'launchpad', 'staking', 'mining', 'browser', 'docs', 'verlauf', 'profil', 'stars', 'rfof'];
     const EXT_API = TGRAM_API.replace(/\/copilot$/, '/extension');
     const BROWSER_QUICK = [
       ['Handel & Liquidität', [
@@ -1359,6 +1420,12 @@
       document.getElementById('profile-avatar').setAttribute('aria-expanded', String(open));
       if (open) { loadMyProfile(); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     }
+    // Profil-Button-Site (Haupt-Vorbild: PRAI-MTK-NEC "Profil & Repos"): klickbar, nach Anklicken einsehbar.
+    function openProfileSite() {
+      const card = document.getElementById('my-profile');
+      if (card.classList.contains('hidden')) toggleMyProfile();
+      else { loadMyProfile(); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    }
     function showRepoStore(scope) {
       loadRepos(scope);
       document.getElementById('gh-repos').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1421,6 +1488,205 @@
       document.getElementById('fee-fwd').textContent = fmt(r.fwd);
       document.getElementById('fee-total').textContent = '≈ ' + fmt(r.fwd + WALLET_GAS_NANO);
     }
+    // --- RFOF Kabel-Box: ein Kabel, 16 Steckdosen + geteiltes rApp Center ---
+    const RFOF_API = TGRAM_API.replace(/\/copilot$/, '/rfof');
+    const RFOF_REGISTRY_URL = 'https://rfof-network.github.io/rfof-mining-blockchain/web/apps/rapp-registry.json';
+
+    function rfofStoredSession() {
+      try {
+        const stored = JSON.parse(localStorage.getItem('rfof.connect.v1') || 'null');
+        return stored && stored.session && Date.now() < Number(stored.exp) ? stored : null;
+      } catch { return null; }
+    }
+
+    async function rfofApi(payload) {
+      const sess = rfofStoredSession();
+      const res = await fetch(RFOF_API, {
+        method: payload ? 'POST' : 'GET',
+        headers: { 'content-type': 'application/json' },
+        body: payload ? JSON.stringify({ ...payload, session: sess ? sess.session : '' }) : undefined,
+      });
+      return res.json();
+    }
+
+    async function callSocket(socketId, { params = {}, body = null, confirmText = null } = {}) {
+      const sock = document.getElementById('rfof-result');
+      try {
+        if (confirmText && !confirm(confirmText)) return;
+        const data = await rfofApi({ action: 'call', socket: socketId, params, body });
+        if (sock) sock.textContent = socketId + ' -> ' + JSON.stringify(data).slice(0, 600);
+        return data;
+      } catch {
+        if (sock) sock.textContent = socketId + ' -> Fehler (Kabel/Node nicht erreichbar)';
+      }
+    }
+
+    async function loadRfofSockets() {
+      const status = document.getElementById('rfof-plug-status');
+      const list = document.getElementById('rfof-sockets');
+      if (!status || !list) return;
+      try {
+        const data = await rfofApi(null);
+        const sess = rfofStoredSession();
+        status.textContent = (data.plugged
+          ? 'Kabel eingesteckt: RFOF-Node erreichbar.'
+          : 'Kabel noch nicht eingesteckt: RFOF_NODE_URL ist nicht gesetzt (Vercel-Env).') +
+          (sess ? ' Session aktiv als ' + sess.user + ' (Login-Seite).' : '');
+        list.innerHTML = '';
+        for (const sock of (data.sockets || [])) {
+          const item = document.createElement('div');
+          item.className = 'rfof-socket';
+          const led = document.createElement('span');
+          led.className = 'rfof-led' + (data.plugged ? ' on' : '');
+          const name = document.createElement('span');
+          name.innerHTML = '<b></b><i class="muted"></i>';
+          name.querySelector('b').textContent = sock.id + ' (' + sock.method + ')';
+          name.querySelector('i').textContent = sock.path + (sock.auth ? ' - mit Session' : '');
+          const btn = document.createElement('button');
+          btn.className = 'btn btn-ghost';
+          btn.type = 'button';
+          btn.textContent = sock.method === 'GET' ? 'Testen' : 'Aufrufen';
+          btn.addEventListener('click', () => {
+            const params = {};
+            const match = sock.path.match(/\{(\w+)\}/);
+            if (match) {
+              const value = prompt('Wert fuer ' + match[1] + ':');
+              if (value == null) return;
+              params[match[1]] = value;
+            }
+            callSocket(sock.id, {
+              params,
+              body: sock.method === 'POST' ? {} : null,
+              confirmText: sock.method === 'POST' ? 'POST-Befehl ' + sock.id + ' an die RFOF-Node erlauben?' : null,
+            });
+          });
+          item.appendChild(led);
+          item.appendChild(name);
+          item.appendChild(btn);
+          list.appendChild(item);
+        }
+        const result = document.createElement('pre');
+        result.id = 'rfof-result';
+        result.className = 'muted';
+        list.appendChild(result);
+      } catch {
+        status.textContent = 'Kabel-Box nicht erreichbar - TGRAM bleibt voll funktionsfaehig (Serverless parallel).';
+      }
+    }
+
+    let brRegistryLoaded = false;
+    async function loadBrowserRegistry() {
+      const list = document.getElementById('brapps-list');
+      if (!list || brRegistryLoaded) return;
+      try {
+        const res = await fetch(RFOF_REGISTRY_URL, { cache: 'no-cache' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        list.innerHTML = '';
+        for (const app of (data.apps || [])) {
+          const item = document.createElement('div');
+          item.className = 'rfof-socket';
+          const name = document.createElement('span');
+          name.innerHTML = '<b></b>';
+          name.querySelector('b').textContent = app.name + (app.builtIn ? ' [vorinstalliert]' : ' [Voting]');
+          const desc = document.createElement('span');
+          desc.className = 'muted';
+          desc.textContent = app.desc ? ' - ' + app.desc : '';
+          name.appendChild(desc);
+          item.appendChild(name);
+          if (typeof app.url === 'string' && /^https?:\/\//i.test(app.url)) {
+            const open = document.createElement('button');
+            open.type = 'button';
+            open.className = 'tab-btn';
+            open.style.flex = '0 0 auto';
+            open.style.width = 'auto';
+            open.textContent = '\u00d6ffnen';
+            open.addEventListener('click', function () { openRapp(app.name, app.url); });
+            item.appendChild(open);
+            const web = document.createElement('a');
+            web.href = app.url;
+            web.target = '_blank';
+            web.rel = 'noopener noreferrer';
+            web.textContent = 'Web';
+            item.appendChild(web);
+          } else {
+            const bad = document.createElement('span');
+            bad.className = 'muted';
+            bad.textContent = 'Web (ungueltige URL)';
+            item.appendChild(bad);
+          }
+          if (app.apk && typeof app.apk === 'string' && /^https?:\/\//i.test(app.apk)) {
+            const apk = document.createElement('a');
+            apk.href = app.apk;
+            apk.target = '_blank';
+            apk.rel = 'noopener noreferrer';
+            apk.textContent = 'APK';
+            item.appendChild(apk);
+          } else {
+            const apk = document.createElement('span');
+            apk.className = 'muted';
+            apk.textContent = 'APK folgt';
+            item.appendChild(apk);
+          }
+          list.appendChild(item);
+        }
+        brRegistryLoaded = true;
+      } catch {
+        list.innerHTML = '<p class="muted">Registry nicht erreichbar - lokal bleibt alles voll funktionsfaehig.</p>';
+      }
+    }
+
+    async function loadRfofRegistry() {
+      const list = document.getElementById('rfof-registry');
+      if (!list) return;
+      try {
+        const res = await fetch(RFOF_REGISTRY_URL, { cache: 'no-cache' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        list.innerHTML = '';
+        for (const app of (data.apps || [])) {
+          const item = document.createElement('div');
+          item.className = 'rfof-socket';
+          const name = document.createElement('span');
+          name.innerHTML = '<b></b>';
+          name.querySelector('b').textContent = app.name + (app.builtIn ? ' [vorinstalliert]' : ' [Voting]');
+          const desc = document.createElement('span');
+          desc.className = 'muted';
+          desc.textContent = app.desc ? ' - ' + app.desc : '';
+          name.appendChild(desc);
+          const open = document.createElement('a');
+          const webUrl = typeof app.url === 'string' && /^https?:\/\//i.test(app.url) ? app.url : '';
+          if (webUrl) {
+            open.href = webUrl;
+            open.target = '_blank';
+            open.rel = 'noopener noreferrer';
+            open.textContent = 'Web';
+          } else {
+            open.textContent = 'Web (ungueltige URL)';
+            open.className = 'muted';
+          }
+          item.appendChild(name);
+          item.appendChild(open);
+          if (app.apk && typeof app.apk === 'string' && /^https?:\/\//i.test(app.apk)) {
+            const apk = document.createElement('a');
+            apk.href = app.apk;
+            apk.target = '_blank';
+            apk.rel = 'noopener noreferrer';
+            apk.textContent = 'APK';
+            item.appendChild(apk);
+          } else {
+            const apk = document.createElement('span');
+            apk.className = 'muted';
+            apk.textContent = 'APK folgt';
+            item.appendChild(apk);
+          }
+          list.appendChild(item);
+        }
+      } catch {
+        list.innerHTML = '<p class="muted">Registry nicht erreichbar - lokal bleibt alles voll funktionsfaehig.</p>';
+      }
+    }
+
     function showTab(name) {
       if (name === 'stars') setTimeout(updateMsgFee, 0);
       if (location.hash !== '#' + name) location.hash = name;
@@ -1441,6 +1707,7 @@
       if (name === 'docs') { renderPlan(); runGuardian(); }
       if (name === 'stars') loadStars();
       if (name === 'browser') renderBrowser();
+      if (name === 'rfof') { loadRfofSockets(); loadRfofRegistry(); }
       if (name === 'launchpad') { loadExtension(); loadLaunches(); renderMajor(); if (userAddress && !txCache.length) loadHistory().then(renderMajor); }
       window.scrollTo(0, 0);
     }
@@ -1453,6 +1720,7 @@
         if (frame && !frame.src) frame.src = frame.dataset.src;
       });
       document.querySelectorAll(`[data-pane-btn^="${group}:"]`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.paneBtn === `${group}:${pane}`)));
+      if (group === 'br' && pane === 'rapps') loadBrowserRegistry();
     }
 
     function txFooterHtml(tx) {
@@ -1816,7 +2084,7 @@
 
     let aiAutoTimer = null;
     let lastSignal = null;
-    const PAPER_ERRORS = { insufficient_balance: 'Nicht genug Spielgeld.', too_many_open: 'Maximal 5 offene Positionen.', no_price: 'Kein Live-Kurs verfügbar.', bad_master: 'Für dieses Paar gibt es noch keinen On-Chain-Kurs.' };
+    const PAPER_ERRORS = { insufficient_balance: 'Nicht genug RFOF Gaming Currency.', too_many_open: 'Maximal 5 offene Positionen.', no_price: 'Kein Live-Kurs verfügbar.', bad_master: 'Für dieses Paar gibt es noch keinen On-Chain-Kurs.' };
     async function paperCall(payload) {
       const initData = tgInitData() || '';
       const box = document.getElementById('paper-list');
@@ -2570,7 +2838,6 @@
   const CONTRACTS = [
   { name: 'Bot-Wallet (TGRAM Copilot)', addr: 'UQBg9Q1kUBfe5pRgguB5M2XzCSxwaZ0nIXRcovleeh-QSv27' },
   { name: 'Owner-Wallet satoramy-on.ton', addr: 'UQDk-1Gqc4YIC22LTAAZLxomhkyp-V52B0yaeHgmk3t9Lli6' },
-  { name: 'AXF Jetton-Minter (TEP-74)', addr: 'EQCwv00qHXTQecB8A7q0NCKSAHH7WHz_7aQCiPjPrQkc28X3' },
   { name: 'AXF Jetton Minter (TEP-74)', src: 'blockchain-cloud/apiless-onchain/axf-jetton/JettonMinter.tolk' },
   { name: 'AXF Jetton Wallet (TEP-74)', src: 'blockchain-cloud/apiless-onchain/axf-jetton/JettonWallet.tolk' },
   { name: 'DEX-Launchpad (dex-launchpad.tolk)', src: 'blockchain-cloud/apiless-onchain/dex-launchpad.tolk' },
@@ -2606,7 +2873,8 @@
   }
   
   const BOT_WALLET = 'UQBg9Q1kUBfe5pRgguB5M2XzCSxwaZ0nIXRcovleeh-QSv27';
-  const AXF_MINTER = 'EQCwv00qHXTQecB8A7q0NCKSAHH7WHz_7aQCiPjPrQkc28X3';
+  // Kein fremder AXF-Minter: AXF ist noch nicht deployed; die on-chain Menge bleibt unbekannt,
+  // bis der eigene Minter deployed ist und hier (wie die Zahlungen) auf die Owner-Wallet zeigt.
   const SINGLES = ['ABILLITY', 'XP', 'FPS'];
 
   function applyAxfRule(state, amount) {
@@ -2640,12 +2908,21 @@
     worldsLoaded = true;
     let moves = [];
     let axfOnchain = null;
+    let axfMinter = "";
     try { moves = await loadBotMovements(); } catch (e) {}
+    // Eigener AXF: die Minter-Adresse kommt aus der Public-Config (AXF_MINTER, vom Owner gesetzt),
+    // nie eine fremde Adresse. Erst nach dem Deploy des eigenen Minters gibt es eine on-chain Menge.
     try {
-      const jr = await fetch('https://tonapi.io/v2/jettons/' + AXF_MINTER);
-      const jj = await jr.json();
-      axfOnchain = Number(jj.total_supply || 0) / 1e9;
+      const pc = await (await fetch(PUBLIC_CONFIG_API)).json();
+      if (pc && typeof pc.axfMinter === "string") axfMinter = pc.axfMinter;
     } catch (e) {}
+    if (axfMinter) {
+      try {
+        const jr = await fetch('https://tonapi.io/v2/jettons/' + encodeURIComponent(axfMinter));
+        const jj = await jr.json();
+        axfOnchain = Number(jj.total_supply || 0) / 1e9;
+      } catch (e) {}
+    }
 
     const worlds = {};
     for (const sym of SINGLES) {
@@ -2666,7 +2943,7 @@
     const outs = moves.length - ins;
     let html = '';
     html += row('Welt 1 · deine Logik', SINGLES.map(s => s + ': Preis ' + fmt(priceOf(worlds[s])) + ' · Menge ' + fmt(worlds[s].supply) + ' · Liquidität ' + fmt(worlds[s].liquidity) + ' TON').join(' | '), 'Formel');
-    html += row('Welt 2 · TON on-chain', 'Bot-Wallet: ' + ins + ' Einzahlungen, ' + outs + ' Auszahlungen · AXF-Menge on-chain: ' + (axfOnchain === null ? 'unbekannt' : fmt(axfOnchain)) + ' · ABILLITY, XP, FPS noch nicht deployed', 'Chain');
+    html += row('Welt 2 · TON on-chain', 'Bot-Wallet: ' + ins + ' Einzahlungen, ' + outs + ' Auszahlungen · AXF-Menge on-chain: ' + (axfMinter ? (axfOnchain === null ? 'unbekannt' : fmt(axfOnchain) + ' (eigener Minter)') : 'wartet auf Deploy des eigenen Minters') + ' · ABILLITY, XP, FPS noch nicht deployed', 'Chain');
     html += row('Welt 3 · Spiegel', moves.length + ' Bewegungen aus Welt 2 in Welt 1 gespiegelt, jede nach 2×25 % / 25 % / 25 %', 'Spiegel');
     html += row('Welt 4 · Ganzes (AXF)', 'Preis ' + fmt(priceOf(total)) + ' · Menge ' + fmt(total.supply) + ' · gesperrte Liquidität ' + fmt(total.liquidity) + ' TON · Preis-Reserve ' + fmt(total.reserve) + ' TON', 'AXF');
     box.innerHTML = html;
