@@ -292,7 +292,7 @@
       </div>
       <div id="perp-signal" class="list" style="margin-top:0.6rem;" aria-live="polite"><p class="muted" style="margin:0;">Noch kein Signal.</p></div>
       <a class="btn btn-ghost" id="perp-open" href="https://app.storm.trade/" target="_blank" rel="noopener noreferrer">Storm Trade öffnen (echte Order)</a>
-      <h4 style="margin:1rem 0 0.4rem;">Paper-Trading · 1.000 $ Spielgeld</h4>
+      <h4 style="margin:1rem 0 0.4rem;">Paper-Trading · 1.000 $ RFOF Gaming Currency</h4>
       <p class="muted" style="margin-top:0;">Teste das KI-Signal ohne Risiko: Einstieg und Ausstieg zum echten Live-Kurs, Gewinn und Verlust werden gespeichert. Ab kleinem Einsatz nach oben kämpfen.</p>
       <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
         <label for="paper-margin" class="muted">Einsatz $</label>
@@ -2043,7 +2043,7 @@
 
     let aiAutoTimer = null;
     let lastSignal = null;
-    const PAPER_ERRORS = { insufficient_balance: 'Nicht genug Spielgeld.', too_many_open: 'Maximal 5 offene Positionen.', no_price: 'Kein Live-Kurs verfügbar.', bad_master: 'Für dieses Paar gibt es noch keinen On-Chain-Kurs.' };
+    const PAPER_ERRORS = { insufficient_balance: 'Nicht genug RFOF Gaming Currency.', too_many_open: 'Maximal 5 offene Positionen.', no_price: 'Kein Live-Kurs verfügbar.', bad_master: 'Für dieses Paar gibt es noch keinen On-Chain-Kurs.' };
     async function paperCall(payload) {
       const initData = tgInitData() || '';
       const box = document.getElementById('paper-list');
