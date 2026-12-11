@@ -12,9 +12,10 @@ const START_BALANCE_USD = 1000;
 const MAX_OPEN = 5;
 
 // The price source for each pair is fixed on the server; client-supplied masters are ignored.
-// NEC and BBC are read from TGRAM_PAPER_MASTERS ({"NEC":"EQ...","BBC":"EQ..."}) until their masters are final.
+// NEC, BBC and AXF have no foreign master: AXF is not deployed yet, so there is no on-chain
+// price until the owner's own minter exists. Set it via TGRAM_PAPER_MASTERS ("AXF":"EQ...").
 const PAIR_MASTERS = (() => {
-  const map = { AXF: "EQCwv00qHXTQecB8A7q0NCKSAHH7WHz_7aQCiPjPrQkc28X3" };
+  const map = {};
   try {
     const extra = JSON.parse(process.env.TGRAM_PAPER_MASTERS || "{}");
     for (const p of ["NEC", "BBC", "AXF"]) if (typeof extra[p] === "string" && ADDRESS_RE.test(extra[p])) map[p] = extra[p];

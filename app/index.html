@@ -2797,7 +2797,6 @@
   const CONTRACTS = [
   { name: 'Bot-Wallet (TGRAM Copilot)', addr: 'UQBg9Q1kUBfe5pRgguB5M2XzCSxwaZ0nIXRcovleeh-QSv27' },
   { name: 'Owner-Wallet satoramy-on.ton', addr: 'UQDk-1Gqc4YIC22LTAAZLxomhkyp-V52B0yaeHgmk3t9Lli6' },
-  { name: 'AXF Jetton-Minter (TEP-74)', addr: 'EQCwv00qHXTQecB8A7q0NCKSAHH7WHz_7aQCiPjPrQkc28X3' },
   { name: 'AXF Jetton Minter (TEP-74)', src: 'blockchain-cloud/apiless-onchain/axf-jetton/JettonMinter.tolk' },
   { name: 'AXF Jetton Wallet (TEP-74)', src: 'blockchain-cloud/apiless-onchain/axf-jetton/JettonWallet.tolk' },
   { name: 'DEX-Launchpad (dex-launchpad.tolk)', src: 'blockchain-cloud/apiless-onchain/dex-launchpad.tolk' },
@@ -2833,7 +2832,8 @@
   }
   
   const BOT_WALLET = 'UQBg9Q1kUBfe5pRgguB5M2XzCSxwaZ0nIXRcovleeh-QSv27';
-  const AXF_MINTER = 'EQCwv00qHXTQecB8A7q0NCKSAHH7WHz_7aQCiPjPrQkc28X3';
+  // Kein fremder AXF-Minter: AXF ist noch nicht deployed; die on-chain Menge bleibt unbekannt,
+  // bis der eigene Minter deployed ist und hier (wie die Zahlungen) auf die Owner-Wallet zeigt.
   const SINGLES = ['ABILLITY', 'XP', 'FPS'];
 
   function applyAxfRule(state, amount) {
@@ -2868,11 +2868,6 @@
     let moves = [];
     let axfOnchain = null;
     try { moves = await loadBotMovements(); } catch (e) {}
-    try {
-      const jr = await fetch('https://tonapi.io/v2/jettons/' + AXF_MINTER);
-      const jj = await jr.json();
-      axfOnchain = Number(jj.total_supply || 0) / 1e9;
-    } catch (e) {}
 
     const worlds = {};
     for (const sym of SINGLES) {
