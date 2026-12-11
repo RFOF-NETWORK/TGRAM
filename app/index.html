@@ -2867,7 +2867,21 @@
     worldsLoaded = true;
     let moves = [];
     let axfOnchain = null;
+    let axfMinter = "";
     try { moves = await loadBotMovements(); } catch (e) {}
+    // Eigener AXF: die Minter-Adresse kommt aus der Public-Config (AXF_MINTER, vom Owner gesetzt),
+    // nie eine fremde Adresse. Erst nach dem Deploy des eigenen Minters gibt es eine on-chain Menge.
+    try {
+      const pc = await (await fetch(PUBLIC_CONFIG_API)).json();
+      if (pc && typeof pc.axfMinter === "string") axfMinter = pc.axfMinter;
+    } catch (e) {}
+    if (axfMinter) {
+      try {
+        const jr = await fetch('https://tonapi.io/v2/jettons/' + encodeURIComponent(axfMinter));
+        const jj = await jr.json();
+        axfOnchain = Number(jj.total_supply || 0) / 1e9;
+      } catch (e) {}
+    }
 
     const worlds = {};
     for (const sym of SINGLES) {
@@ -2888,7 +2902,7 @@
     const outs = moves.length - ins;
     let html = '';
     html += row('Welt 1 · deine Logik', SINGLES.map(s => s + ': Preis ' + fmt(priceOf(worlds[s])) + ' · Menge ' + fmt(worlds[s].supply) + ' · Liquidität ' + fmt(worlds[s].liquidity) + ' TON').join(' | '), 'Formel');
-    html += row('Welt 2 · TON on-chain', 'Bot-Wallet: ' + ins + ' Einzahlungen, ' + outs + ' Auszahlungen · AXF-Menge on-chain: ' + (axfOnchain === null ? 'unbekannt' : fmt(axfOnchain)) + ' · ABILLITY, XP, FPS noch nicht deployed', 'Chain');
+    html += row('Welt 2 · TON on-chain', 'Bot-Wallet: ' + ins + ' Einzahlungen, ' + outs + ' Auszahlungen · AXF-Menge on-chain: ' + (axfMinter ? (axfOnchain === null ? 'unbekannt' : fmt(axfOnchain) + ' (eigener Minter)') : 'wartet auf Deploy des eigenen Minters') + ' · ABILLITY, XP, FPS noch nicht deployed', 'Chain');
     html += row('Welt 3 · Spiegel', moves.length + ' Bewegungen aus Welt 2 in Welt 1 gespiegelt, jede nach 2×25 % / 25 % / 25 %', 'Spiegel');
     html += row('Welt 4 · Ganzes (AXF)', 'Preis ' + fmt(priceOf(total)) + ' · Menge ' + fmt(total.supply) + ' · gesperrte Liquidität ' + fmt(total.liquidity) + ' TON · Preis-Reserve ' + fmt(total.reserve) + ' TON', 'AXF');
     box.innerHTML = html;
