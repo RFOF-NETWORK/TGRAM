@@ -41,6 +41,9 @@ Registry wie die Wallet-UI und das PRAI-MTK-NEC-rApp-Center —
 `https://rfof-network.github.io/rfof-mining-blockchain/web/apps/rapp-registry.json`.
 Fremde Deployments erscheinen erst nach dem Voting (3 Stimmen); bis dahin
 existieren sie nur als Repo im Profil (lokal/global, privat/oeffentlich).
+Denselben Katalog laedt auch **Browser-Pane 3** (`loadBrowserRegistry`):
+gleiche rApps, gleiche Menge, gleiche Reihenfolge, darunter der eigene
+Quellcode-Block der sechs Repos.
 
 ## Ökosystem-Grundsatz: verbinden statt ersetzen
 
