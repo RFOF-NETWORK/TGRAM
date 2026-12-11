@@ -1553,9 +1553,22 @@
           open.href = app.url;
           open.target = '_blank';
           open.rel = 'noopener noreferrer';
-          open.textContent = 'Offnen';
+          open.textContent = 'Web';
           item.appendChild(name);
           item.appendChild(open);
+          if (app.apk) {
+            const apk = document.createElement('a');
+            apk.href = app.apk;
+            apk.target = '_blank';
+            apk.rel = 'noopener noreferrer';
+            apk.textContent = 'APK';
+            item.appendChild(apk);
+          } else {
+            const apk = document.createElement('span');
+            apk.className = 'muted';
+            apk.textContent = 'APK folgt';
+            item.appendChild(apk);
+          }
           list.appendChild(item);
         }
       } catch {
