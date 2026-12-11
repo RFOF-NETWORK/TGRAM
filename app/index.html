@@ -750,10 +750,34 @@
       <h3>Jetton-Transfers (NEC/BBC/AXF)</h3>
       <div class="list" id="jt-list"><p class="muted">Wallet verbinden, um Jetton-Transfers zu laden.</p></div>
     </div>
+    <div class="card">
+      <h3>PRAI-MTK-NEC · Dokumentation (Haupt, zusammengeführt)</h3>
+      <p class="muted">Von der PRAI-MTK-NEC-Website kopiert und hier hinzugefügt: SYSTEM-DOKUMENTATION &amp; ENTWICKLUNG — Alchemy 14 APIs, Byte-Matrix, Bonding Curves und souveräne Parität. Die vier Doku-Zugänge dort: Systemhandbuch &amp; 14 APIs · PRAI Guardian &amp; Axiome · Verfassungs-Artikel (§ 1–28) · Double-Proxy Sicherheits-Audit.</p>
+      <div class="list">
+        <div class="row"><span><strong>Node API</strong><br><span class="muted">Core JSON-RPC 2.0 Engine (eth_blockNumber)</span></span><span class="muted">Alchemy 14</span></div>
+        <div class="row"><span><strong>NFT API</strong><br><span class="muted">Verifikation &amp; Beglaubigung (§ 36 BeurkG)</span></span><span class="muted">Alchemy 14</span></div>
+        <div class="row"><span><strong>Prices API</strong><br><span class="muted">Live-Devisenkurse &amp; ZON Bonding Kurven</span></span><span class="muted">Alchemy 14</span></div>
+        <div class="row"><span><strong>Transfers API</strong><br><span class="muted">Historische Notariats- &amp; Geldbewegungen</span></span><span class="muted">Alchemy 14</span></div>
+      </div>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+        <a class="chip" href="https://rfof-network.github.io/PRAI-MTK-NEC/" target="_blank" rel="noopener noreferrer">PRAI-MTK-NEC öffnen (Dokumentation-Tab)</a>
+      </div>
+    </div>
   </section>
 
   <!-- ================= PROFIL ================= -->
   <section id="view-profil" data-view class="hidden" aria-label="Profil">
+    <div class="card">
+      <h3>Profil &amp; Repos</h3>
+      <p class="muted">Hauptorientiert an der PRAI-MTK-NEC-Website: dein Profil mit Repo-Speicher ist hier anklickbar und nach dem Anklicken voll einsehbar. Nichts wurde entfernt — nur zusammengeführt.</p>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.6rem">
+        <button class="btn" type="button" onclick="openProfileSite()">👤 Profil &amp; Repos öffnen</button>
+        <a class="chip" href="https://rfof-network.github.io/PRAI-MTK-NEC/" target="_blank" rel="noopener noreferrer">Haupt: PRAI-MTK-NEC</a>
+      </div>
+      <div class="list">
+        <a class="row" href="https://github.com/RFOF-NETWORK/TGRAM" target="_blank" rel="noopener noreferrer"><span><strong>TGRAM</strong><br><span class="muted">Flaggschiff · Web &amp; Telegram Mini App</span></span><span class="muted">Quellcode</span></a>
+      </div>
+    </div>
     <div class="card">
       <h3>Profil & Sitzungsverwaltung</h3>
       <div class="token-balance"><span>Telegram:</span><span id="profile-tg">–</span></div>
@@ -1384,6 +1408,12 @@
       const open = card.classList.toggle('hidden') === false;
       document.getElementById('profile-avatar').setAttribute('aria-expanded', String(open));
       if (open) { loadMyProfile(); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    }
+    // Profil-Button-Site (Haupt-Vorbild: PRAI-MTK-NEC "Profil & Repos"): klickbar, nach Anklicken einsehbar.
+    function openProfileSite() {
+      const card = document.getElementById('my-profile');
+      if (card.classList.contains('hidden')) toggleMyProfile();
+      else { loadMyProfile(); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     }
     function showRepoStore(scope) {
       loadRepos(scope);
