@@ -1550,13 +1550,19 @@
           desc.textContent = app.desc ? ' - ' + app.desc : '';
           name.appendChild(desc);
           const open = document.createElement('a');
-          open.href = app.url;
-          open.target = '_blank';
-          open.rel = 'noopener noreferrer';
-          open.textContent = 'Web';
+          const webUrl = typeof app.url === 'string' && /^https?:\/\//i.test(app.url) ? app.url : '';
+          if (webUrl) {
+            open.href = webUrl;
+            open.target = '_blank';
+            open.rel = 'noopener noreferrer';
+            open.textContent = 'Web';
+          } else {
+            open.textContent = 'Web (ungueltige URL)';
+            open.className = 'muted';
+          }
           item.appendChild(name);
           item.appendChild(open);
-          if (app.apk) {
+          if (app.apk && typeof app.apk === 'string' && /^https?:\/\//i.test(app.apk)) {
             const apk = document.createElement('a');
             apk.href = app.apk;
             apk.target = '_blank';
