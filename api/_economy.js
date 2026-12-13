@@ -3,6 +3,12 @@
 // "TGRAM:<telegram-id or wallet>". AI and commands are free; paid credits are value support.
 
 const OWNER_ADDRESS = "UQDk-1Gqc4YIC22LTAAZLxomhkyp-V52B0yaeHgmk3t9Lli6";
+// Widerstand: beide Owner-Adressen sind festcodierte Chefs. Zahlungen laufen immer auf
+// OWNER_ADDRESS (satoramy-on.ton); die zweite Adresse ist die Oekosystem-Owner-Wallet.
+const OWNER_ADDRESSES = new Set([
+  "UQDk-1Gqc4YIC22LTAAZLxomhkyp-V52B0yaeHgmk3t9Lli6", // satoramy-on.ton
+  "UQBC897o_c95hU1CH0ehymckpE4m1C8wbn0EzMHnJC-_BpKW", // rfof-network-on.ton
+]);
 // UQAHf2mw... was set as vault but does not belong to the owner; never route payments there.
 const FOREIGN_ADDRESSES = new Set(["UQAHf2mwKFjEprwz5fBS5k5brROrldthRCz-CVi5eVm95EuN"]);
 const envVault = (process.env.TON_MULTISIG_VAULT || "").trim();

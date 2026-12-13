@@ -22,5 +22,8 @@ module.exports = (req, res) => {
   }
 
   res.setHeader("Cache-Control", "public, max-age=300, s-maxage=3600");
-  return res.status(200).json({ supabaseUrl, supabaseKey });
+  // The owner's own AXF jetton minter (public contract address, never a secret).
+  // Empty until the owner deploys it; then the frontend shows the own on-chain supply.
+  const axfMinter = (process.env.AXF_MINTER || "").trim();
+  return res.status(200).json({ supabaseUrl, supabaseKey, axfMinter });
 };
